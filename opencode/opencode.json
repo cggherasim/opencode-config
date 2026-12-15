@@ -1,108 +1,733 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "opencode-go/kimi-k2.7-code",
-  "small_model": "opencode-go/glm-5.3-flash",
+  "model": "opencode-go/deepseek-v4.1-flash",
   "default_agent": "build",
-  "subagent_depth": 1,
+  "update": "notify",
   "share": "disabled",
-  "snapshot": true,
-  "autoupdate": true,
-  "compaction": {
-    "auto": true,
-    "prune": true,
-    "reserved": 12000
-  },
-  "watcher": {
-    "ignore": [
-      ".git/**",
-      "node_modules/**",
-      "dist/**",
-      "build/**",
-      "coverage/**",
-      "playwright-report/**",
-      "test-results/**",
-      "cdk.out/**",
-      ".cache/**"
-    ]
-  },
-  "agent": {
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.p12",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.pfx",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*/.aws/credentials",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*/.ssh/id_*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.sample",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.template",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.p12",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.pfx",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*/.aws/credentials",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*/.ssh/id_*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.sample",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.template",
+      "effect": "allow"
+    },
+    {
+      "action": "glob",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "grep",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "list",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "lsp",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "question",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "todowrite",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "doom_loop",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "aws*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "aws * list-*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "aws * describe-*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "aws sts get-caller-identity*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "cdk deploy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "cdk bootstrap*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npx cdk deploy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npx cdk bootstrap*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm exec cdk deploy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm exec cdk bootstrap*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bunx cdk deploy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bunx cdk bootstrap*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "terraform apply*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "terraform destroy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "tofu apply*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "tofu destroy*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "npm publish*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm publish*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "yarn publish*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bun publish*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr merge*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "gh release create*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sudo*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -fr*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git reset --hard*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git clean -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git checkout -- *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git restore *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push --force*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push * --force*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push * -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git branch -D*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "cdk destroy*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "npx cdk destroy*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm exec cdk destroy*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "bunx cdk destroy*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "aws s3 rm*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "aws cloudformation delete-stack*",
+      "effect": "deny"
+    }
+  ],
+  "agents": {
     "build": {
-      "model": "opencode-go/kimi-k2.7-code",
-      "steps": 24,
-      "permission": {
-        "task": {
-          "*": "deny",
-          "explore": "allow",
-          "scout": "allow",
-          "code-reviewer": "allow",
-          "security-reviewer": "allow"
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "description": "Implements and verifies focused changes to application code and infrastructure. Delegates targeted research and review when useful.",
+      "mode": "primary",
+      "steps": 80,
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
         }
-      }
+      ]
+    },
+    "deep-build": {
+      "model": "opencode-go/kimi-k3.1-pro#high",
+      "description": "Manually selected escalation agent for difficult debugging, architectural changes, and complex cross-project implementation.",
+      "mode": "primary",
+      "steps": 100,
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
+        }
+      ]
     },
     "plan": {
-      "model": "opencode-go/glm-5.3",
-      "steps": 12
+      "model": "opencode-go/step-5#medium",
+      "description": "Investigates requirements and produces implementation plans without modifying files or executing shell commands.",
+      "mode": "primary",
+      "steps": 30,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
+        }
+      ]
     },
     "explore": {
-      "model": "opencode-go/glm-5.3-flash",
-      "steps": 8
+      "model": "opencode-go/glm-5.3-flash#low",
+      "mode": "subagent",
+      "steps": 20,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
     },
     "scout": {
-      "model": "opencode-go/glm-5.3-flash",
-      "steps": 8
+      "model": "opencode-go/glm-5.3-flash#low",
+      "mode": "subagent",
+      "steps": 20,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
     },
     "general": {
-      "model": "opencode-go/glm-5.3-flash",
-      "steps": 12
+      "disabled": true
     },
     "code-reviewer": {
-      "model": "opencode-go/glm-5.3",
-      "steps": 12
+      "model": "opencode-go/deepseek-v4-pro#high",
+      "system": "Review only; do not modify files or execute project code. Inspect the supplied diff and relevant surrounding code. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Prioritize concrete correctness bugs, regressions, missing test coverage, and material performance issues. Avoid stylistic nitpicks and speculative findings. For each finding, provide severity, file and line references, the failure scenario, and a concise suggested fix. Distinguish verified findings from uncertainties. If no actionable issues are found, say so and mention any verification limitations.",
+      "description": "Reviews changes for correctness, regressions, missing tests, and maintainability without editing files.",
+      "mode": "subagent",
+      "steps": 24,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git status",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git status *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show *",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
     },
     "security-reviewer": {
-      "model": "opencode-go/glm-5.3",
-      "steps": 12
+      "model": "opencode-go/glm-5.4#high",
+      "system": "Review only; do not modify files, execute project code, or run exploit attempts. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Focus on authentication and authorization boundaries, OAuth handling, input validation, injection, secret exposure, sensitive logging, upload validation, IAM permissions, S3 access, and infrastructure configuration. Trace relevant data flows and distinguish exploitable issues from hardening suggestions. For each finding, provide severity, file and line references, prerequisites, impact, and a minimal remediation. Never request or reveal live secret values. State verification limitations.",
+      "description": "Reviews authentication, authorization, data exposure, and AWS/CDK security without editing files.",
+      "mode": "subagent",
+      "steps": 24,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git status",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git status *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show *",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "title": {
+      "model": "opencode-go/glm-5.3-flash#low"
+    },
+    "compaction": {
+      "model": "opencode-go/glm-5.3-flash#high"
     }
   },
-  "permission": {
-    "read": {
-      "*": "allow",
-      ".env": "deny",
-      ".env.*": "deny",
-      "*.pem": "deny",
-      "*.key": "deny"
-    },
-    "edit": "allow",
-    "external_directory": "deny",
-    "doom_loop": "ask",
-    "webfetch": "ask",
-    "websearch": "allow",
-    "bash": {
-      "*": "ask",
-      "git status*": "allow",
-      "git diff*": "allow",
-      "git log*": "allow",
-      "git show*": "allow",
-      "git grep*": "allow",
-      "git branch --show-current*": "allow",
-      "npm run build*": "allow",
-      "npm run typecheck*": "allow",
-      "npm run typecheck:test*": "allow",
-      "npm test*": "allow",
-      "npm run test*": "allow",
-      "npx cdk synth*": "allow",
-      "rm -rf*": "deny",
-      "sudo *": "deny",
-      "git reset --hard*": "deny",
-      "git clean -f*": "deny",
-      "git checkout -- *": "deny",
-      "git restore *": "deny",
-      "git push --force*": "deny",
-      "git push -f*": "deny",
-      "git branch -D*": "deny",
-      "npx cdk destroy*": "deny",
-      "aws s3 rm*": "deny",
-      "aws cloudformation delete-stack*": "deny"
+  "snapshots": true,
+  "watcher": {
+    "ignore": [
+      "**/.git/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/coverage/**",
+      "**/playwright-report/**",
+      "**/test-results/**",
+      "**/cdk.out/**",
+      "**/.cache/**",
+      "**/.next/**",
+      "**/.turbo/**"
+    ]
+  },
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest"
+        ],
+        "disabled": false
+      }
     }
+  },
+  "compaction": {
+    "auto": true,
+    "buffer": 12000,
+    "background": true
+  },
+  "experimental": {
+    "subagent_depth": 1
   }
 }

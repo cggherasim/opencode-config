@@ -2,13 +2,22 @@
 description: Read-only security reviewer for authentication, authorization, secrets, privacy, infrastructure, and deployment changes
 mode: subagent
 steps: 12
-permission:
-  edit: deny
-  bash:
-    "*": deny
-    "git status*": allow
-    "git diff*": allow
-    "git show*": allow
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "git status*"
+    effect: allow
+  - action: shell
+    resource: "git diff*"
+    effect: allow
+  - action: shell
+    resource: "git show*"
+    effect: allow
 ---
 
 Perform a read-only security review of the requested change or current diff.
