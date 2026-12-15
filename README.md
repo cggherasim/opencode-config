@@ -60,8 +60,11 @@ ln -sfn "$HOME/.config/opencode-config/opencode/agents/security-reviewer.md" \
 If a destination already exists as a regular file or directory, back it up
 before running `ln`; `ln -sfn` does not replace a regular directory safely.
 
-Restart OpenCode after changing global instructions so a new session receives
-the updated configuration.
+Restart OpenCode after installing or changing global configuration so it loads
+the updated files, including configured models and providers. Reloading the
+configuration inside a running session may not refresh configured models. If
+you use the shared background service, run `opencode service restart` to make
+it reload the configuration.
 
 ### Script options
 
@@ -73,10 +76,15 @@ install.sh [options]
 Options:
   --prefix DIR      Install under DIR instead of $XDG_CONFIG_HOME or ~/.config
   --dry-run         Show planned actions without changing the system
-  --force           Replace existing files and symlinks
+  --force           Back up and replace existing files and symlinks
   --uninstall       Remove symlinks created by this installer
   --help            Show usage
 ```
+
+When `--force` replaces an existing file, directory, or symlink, it first moves
+the existing entry to a timestamped `*.bak.*` path next to the destination.
+`--uninstall` removes only symlinks that point at this repository's shared
+files.
 
 ## Branch
 
@@ -117,7 +125,8 @@ cd "$HOME/.config/opencode-config"
 git pull --ff-only
 ```
 
-Review configuration changes before opening a new OpenCode session.
+Review configuration changes before opening a new OpenCode session. Restart
+OpenCode so it loads the updated configuration, including configured models.
 
 ## Security
 
