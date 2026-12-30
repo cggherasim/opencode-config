@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -244,6 +246,7 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 		"uninstall":  "--purge",
 		"drift":      "--upstream-dir",
 		"completion": "powershell",
+		"update":     "--check",
 	}
 	for command, expectedFlag := range helpCases {
 		code, out, stderr := runCLI(t, []string{command, "--help"}, env, assets)
@@ -448,5 +451,39 @@ func TestCompletionCLI(t *testing.T) {
 	}
 	if code, _, _ := runCLI(t, []string{"completion", "bash", "zsh"}, env, assets); code == 0 {
 		t.Fatal("completion with extra args should fail")
+	}
+}
+
+func TestUpdateCLI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/latest" {
+			http.Redirect(w, r, "/releases/tag/v0.3.0", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("release"))
+	}))
+	defer server.Close()
+	_, env := tempEnv(t)
+	env["OPENCODE_KIT_RELEASE_BASE_URL"] = server.URL
+	assets := os.DirFS(repoRoot(t))
+
+	code, out, stderr := runCLI(t, []string{"update", "--check"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Update available: 0.1.0 -> 0.3.0") {
+		t.Fatalf("unexpected update check: %d %s %s", code, out, stderr)
+	}
+	code, out, stderr = runCLI(t, []string{"update", "--check", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("update check json failed: %d %s", code, stderr)
+	}
+	var result map[string]any
+	if err := json.Unmarshal([]byte(out), &result); err != nil || result["updateAvailable"] != true || result["updated"] != false || result["targetVersion"] != "0.3.0" {
+		t.Fatalf("unexpected update json: %s %v", out, err)
+	}
+	code, out, stderr = runCLI(t, []string{"update", "--version", "0.1.0"}, env, assets)
+	if code != 0 || !strings.Contains(out, "already installed") {
+		t.Fatalf("unexpected same-version update: %d %s %s", code, out, stderr)
+	}
+	if code, _, stderr := runCLI(t, []string{"update", "extra"}, env, assets); code == 0 || !strings.Contains(stderr, "does not accept positional arguments") {
+		t.Fatalf("update accepted positional argument: %d %q", code, stderr)
 	}
 }

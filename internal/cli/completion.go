@@ -84,6 +84,12 @@ var completionCommands = []completionCommandSpec{
 		{name: "--upstream-dir", description: "Directory containing upstream copies", value: true},
 		{name: "--assets-dir", description: "Repository/assets directory", value: true},
 	}},
+	{name: "update", description: "Update the opencode-kit binary", flags: []completionFlagSpec{
+		{name: "--check", description: "Check whether an update is available"},
+		{name: "--version", description: "Install a specific release tag", value: true},
+		{name: "--dry-run", description: "Show the planned update without changing the binary"},
+		{name: "--json", description: "Print machine-readable JSON"},
+	}},
 	{name: "completion", description: "Generate shell completion scripts", flags: nil},
 }
 
