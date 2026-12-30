@@ -27,8 +27,17 @@ Captured: 2026-12-30
 1. Run `npx skills update` to update the upstream copies in `~/.agents/skills`.
 2. Run `opencode-kit drift` (or `npm run check:drift` for maintainers) from the repository root.
 3. If drift is reported, merge the upstream change into the matching
+<<<<<<<< HEAD:components/skills-overrides/README.md
    `components/skills-overrides/files/skills/<id>/` directory and rerun the test suite.
 4. Run `opencode-kit drift --record` to update `components/skills-overrides/manifest.json`
    with the new upstream baseline hashes.
+========
+   `opencode/skills/<id>/` directory and rerun the installer tests.
+4. Run `python3 scripts/check-skill-drift.py --record` to update
+   `opencode/skill-overrides/manifest.json` with the new upstream baseline
+   hashes.
+>>>>>>>> origin/main:opencode/skill-overrides/README.md
 
-Do not edit `snapshotFiles` in `manifest.json` by hand.
+Do not edit `snapshotFiles` in `manifest.json` by hand. Keep documentation and
+manifests outside `opencode/skills/` so OpenCode does not treat them as
+flat root-level skills.
