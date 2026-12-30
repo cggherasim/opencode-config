@@ -32,6 +32,8 @@ type State struct {
 	PackageVersion string               `json:"packageVersion"`
 	InstalledAt    string               `json:"installedAt"`
 	UpdatedAt      string               `json:"updatedAt"`
+	AssetsDir      string               `json:"assetsDir,omitempty"`
+	Overlays       []string             `json:"overlays,omitempty"`
 	Links          map[string]StateLink `json:"links"`
 }
 
@@ -42,6 +44,8 @@ type InstallOptions struct {
 	RestartService bool
 	ConfigDir      string
 	Assets         fs.FS
+	AssetsDir      string
+	Overlays       []string
 	Env            Env
 	Version        string
 }
@@ -57,6 +61,7 @@ type RefreshOptions struct {
 	RestartService bool
 	ConfigDir      string
 	Assets         fs.FS
+	AssetsDir      string
 	Env            Env
 	Version        string
 }
@@ -386,7 +391,19 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 	if err != nil {
 		return InstallResult{}, err
 	}
-	resolved, err := assets.ResolveProfile(options.Assets, options.Profile)
+	assetFS, assetsDir, err := resolveAssetLayer(options.Assets, options.Env, options.AssetsDir)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	resolved, err := assets.ResolveProfile(assetFS, options.Profile)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	overlays, err := ResolveOverlayPaths(options.Overlays)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	resolved, err = assets.ApplyConfigOverlays(resolved, overlays)
 	if err != nil {
 		return InstallResult{}, err
 	}
@@ -521,6 +538,8 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 		PackageVersion: options.Version,
 		InstalledAt:    installedAt,
 		UpdatedAt:      now,
+		AssetsDir:      assetsDir,
+		Overlays:       overlays,
 		Links:          links,
 	}
 	if err := writeState(paths.StateFile, state); err != nil {
@@ -547,12 +566,18 @@ func RefreshProfile(options RefreshOptions) (InstallResult, error) {
 	if state == nil {
 		return InstallResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install <profile>` first")
 	}
+	assetsDir := options.AssetsDir
+	if assetsDir == "" {
+		assetsDir = state.AssetsDir
+	}
 	return InstallProfile(InstallOptions{
 		Profile:        state.Profile,
 		DryRun:         options.DryRun,
 		RestartService: options.RestartService,
 		ConfigDir:      paths.ConfigDir,
 		Assets:         options.Assets,
+		AssetsDir:      assetsDir,
+		Overlays:       state.Overlays,
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -733,6 +758,7 @@ type DoctorOptions struct {
 	ConfigDir   string
 	Env         Env
 	Assets      fs.FS
+	AssetsDir   string
 	Schema      *schema.LoadedSchema
 	SchemaLabel string
 }
@@ -773,18 +799,40 @@ func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
 	} else {
 		add("managed tree", true, state.OutputDir)
 		if options.Assets != nil {
-			resolved, resolveErr := assets.ResolveProfile(options.Assets, state.Profile)
-			if resolveErr != nil {
-				add("profile", false, resolveErr.Error())
+			assetsDir := options.AssetsDir
+			if assetsDir == "" {
+				assetsDir = state.AssetsDir
+			}
+			assetFS, _, assetsErr := resolveAssetLayer(options.Assets, options.Env, assetsDir)
+			if assetsErr != nil {
+				add("assets", false, assetsErr.Error())
 			} else {
-				add("profile", true, state.Profile)
-				match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
-				if matchErr != nil {
-					add("managed content", false, matchErr.Error())
-				} else if !match {
-					add("managed content", false, detail)
+				resolved, resolveErr := assets.ResolveProfile(assetFS, state.Profile)
+				if resolveErr != nil {
+					add("profile", false, resolveErr.Error())
 				} else {
-					add("managed content", true, state.OutputDir)
+					add("profile", true, state.Profile)
+					compareManaged := true
+					if len(state.Overlays) > 0 {
+						withOverlays, overlayErr := assets.ApplyConfigOverlays(resolved, state.Overlays)
+						if overlayErr != nil {
+							add("overlays", false, overlayErr.Error())
+							compareManaged = false
+						} else {
+							add("overlays", true, fmt.Sprintf("%d overlay(s)", len(state.Overlays)))
+							resolved = withOverlays
+						}
+					}
+					if compareManaged {
+						match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
+						if matchErr != nil {
+							add("managed content", false, matchErr.Error())
+						} else if !match {
+							add("managed content", false, detail)
+						} else {
+							add("managed content", true, state.OutputDir)
+						}
+					}
 				}
 			}
 		}

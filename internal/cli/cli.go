@@ -16,6 +16,7 @@ import (
 	"github.com/cggherasim/opencode-kit/internal/install"
 	"github.com/cggherasim/opencode-kit/internal/jsonc"
 	"github.com/cggherasim/opencode-kit/internal/schema"
+	"github.com/cggherasim/opencode-kit/internal/validate"
 )
 
 type Options struct {
@@ -31,6 +32,7 @@ type flagType int
 const (
 	flagBoolean flagType = iota
 	flagString
+	flagStringSlice
 )
 
 type parsedArgs struct {
@@ -50,6 +52,8 @@ Commands:
   status                Show the active installation and link health
   refresh               Re-render and relink the active profile
   doctor                Validate the active installation and config
+  diff [profile]        Preview config and file differences
+  validate PATH         Validate a config file or rendered tree
   uninstall             Remove symlinks owned by opencode-kit
   drift                 Check skill override snapshots against upstream copies
 
@@ -68,22 +72,27 @@ Options:
   --dry-run             Show planned actions without changing files
   --restart-service     Run opencode service restart after installing
   --config-dir DIR      Use a custom OpenCode config directory
+  --assets-dir DIR      Use a custom user assets directory
+  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
   --help, -h            Show this help
 `
 
 const profilesHelp = `Usage:
-  opencode-kit profiles [--json] [--help]
+  opencode-kit profiles [options]
 
 Options:
   --json                Print profiles as JSON
+  --assets-dir DIR      Use a custom user assets directory
   --help, -h            Show this help
 `
 
 const buildHelp = `Usage:
-  opencode-kit build <profile> [--out DIR] [--help]
+  opencode-kit build <profile> [options]
 
 Options:
   --out DIR             Write the resolved tree instead of printing JSON
+  --assets-dir DIR      Use a custom user assets directory
+  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
   --help, -h            Show this help
 `
 
@@ -97,23 +106,47 @@ Options:
 `
 
 const refreshHelp = `Usage:
-  opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR] [--help]
+  opencode-kit refresh [options]
 
 Options:
   --dry-run             Show planned actions without changing files
   --restart-service     Run opencode service restart after refreshing
   --config-dir DIR      Use a custom OpenCode config directory
+  --assets-dir DIR      Override the recorded user assets directory
   --help, -h            Show this help
 `
 
 const doctorHelp = `Usage:
-  opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--help]
+  opencode-kit doctor [--schema | --schema-file PATH] [options]
 
 Options:
   --schema              Validate against https://opencode.ai/config.json
   --schema-file PATH    Validate against a local JSON schema file
   --json                Print machine-readable JSON
   --config-dir DIR      Use a custom OpenCode config directory
+  --assets-dir DIR      Override the recorded user assets directory
+  --help, -h            Show this help
+`
+
+const diffHelp = `Usage:
+  opencode-kit diff [profile] [options]
+
+Options:
+  --assets-dir DIR      Override the recorded user assets directory
+  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
+  --config-dir DIR      Use a custom OpenCode config directory
+  --json                Print machine-readable JSON
+  --exit-code           Exit with status 1 when differences exist
+  --help, -h            Show this help
+`
+
+const validateHelp = `Usage:
+  opencode-kit validate PATH [options]
+
+Options:
+  --schema              Validate against https://opencode.ai/config.json
+  --schema-file PATH    Validate against a local JSON schema file
+  --json                Print machine-readable JSON
   --help, -h            Show this help
 `
 
@@ -189,7 +222,12 @@ func parseFlags(args []string, spec map[string]flagType) (parsedArgs, error) {
 			if value == "" {
 				return parsedArgs{}, fmt.Errorf("option --%s requires a value", name)
 			}
-			result.flags[name] = value
+			if kind == flagStringSlice {
+				existing, _ := result.flags[name].([]string)
+				result.flags[name] = append(existing, value)
+			} else {
+				result.flags[name] = value
+			}
 			index++
 			continue
 		}
@@ -219,6 +257,11 @@ func stringFlag(flags map[string]any, name string) string {
 	return ""
 }
 
+func stringListFlag(flags map[string]any, name string) []string {
+	values, _ := flags[name].([]string)
+	return values
+}
+
 func boolFlag(flags map[string]any, name string) bool {
 	value, ok := flags[name].(bool)
 	return ok && value
@@ -239,6 +282,32 @@ func printJSON(writer io.Writer, value any) error {
 	return err
 }
 
+func loadCLISchema(flags map[string]any) (*schema.LoadedSchema, string, error) {
+	schemaFlag := boolFlag(flags, "schema")
+	schemaFile := stringFlag(flags, "schema-file")
+	if schemaFlag && schemaFile != "" {
+		return nil, "", fmt.Errorf("use either --schema or --schema-file, not both")
+	}
+	if !schemaFlag && schemaFile == "" {
+		return nil, "", nil
+	}
+	source := schemaFile
+	if schemaFlag {
+		source = "https://opencode.ai/config.json"
+	}
+	loaded, err := schema.Load(source)
+	if err != nil {
+		return nil, "", err
+	}
+	label := source
+	if schemaFile != "" {
+		if abs, err := filepath.Abs(schemaFile); err == nil {
+			label = abs
+		}
+	}
+	return loaded, label, nil
+}
+
 func importKit(options Options) (Options, error) {
 	if options.Assets == nil {
 		return Options{}, fmt.Errorf("assets filesystem is required")
@@ -257,7 +326,8 @@ func importKit(options Options) (Options, error) {
 
 func runInstall(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
+		"assets-dir": flagString, "overlay": flagStringSlice, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -280,6 +350,8 @@ func runInstall(args []string, options Options) error {
 		RestartService: boolFlag(parsed.flags, "restart-service"),
 		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
 		Assets:         options.Assets,
+		AssetsDir:      stringFlag(parsed.flags, "assets-dir"),
+		Overlays:       stringListFlag(parsed.flags, "overlay"),
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -291,7 +363,9 @@ func runInstall(args []string, options Options) error {
 }
 
 func runProfiles(args []string, options Options) error {
-	parsed, err := parseFlags(args, map[string]flagType{"json": flagBoolean, "help": flagBoolean})
+	parsed, err := parseFlags(args, map[string]flagType{
+		"json": flagBoolean, "assets-dir": flagString, "help": flagBoolean,
+	})
 	if err != nil {
 		return err
 	}
@@ -302,7 +376,11 @@ func runProfiles(args []string, options Options) error {
 	if err := rejectPositionals("profiles", parsed); err != nil {
 		return err
 	}
-	profiles, err := assets.ListProfiles(options.Assets)
+	assetFS, err := install.ResolveAssetsFS(options.Assets, options.Env, stringFlag(parsed.flags, "assets-dir"))
+	if err != nil {
+		return err
+	}
+	profiles, err := assets.ListProfiles(assetFS)
 	if err != nil {
 		return err
 	}
@@ -326,7 +404,9 @@ func runProfiles(args []string, options Options) error {
 }
 
 func runBuild(args []string, options Options) error {
-	parsed, err := parseFlags(args, map[string]flagType{"out": flagString, "help": flagBoolean})
+	parsed, err := parseFlags(args, map[string]flagType{
+		"out": flagString, "assets-dir": flagString, "overlay": flagStringSlice, "help": flagBoolean,
+	})
 	if err != nil {
 		return err
 	}
@@ -335,9 +415,21 @@ func runBuild(args []string, options Options) error {
 		return nil
 	}
 	if len(parsed.positionals) != 1 {
-		return fmt.Errorf("usage: opencode-kit build <profile> [--out DIR]")
+		return fmt.Errorf("usage: opencode-kit build <profile> [options]")
 	}
-	resolved, err := assets.ResolveProfile(options.Assets, parsed.positionals[0])
+	assetFS, err := install.ResolveAssetsFS(options.Assets, options.Env, stringFlag(parsed.flags, "assets-dir"))
+	if err != nil {
+		return err
+	}
+	resolved, err := assets.ResolveProfile(assetFS, parsed.positionals[0])
+	if err != nil {
+		return err
+	}
+	overlays, err := install.ResolveOverlayPaths(stringListFlag(parsed.flags, "overlay"))
+	if err != nil {
+		return err
+	}
+	resolved, err = assets.ApplyConfigOverlays(resolved, overlays)
 	if err != nil {
 		return err
 	}
@@ -424,7 +516,8 @@ func (e *exitError) Error() string { return "" }
 
 func runRefresh(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+		"dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
+		"assets-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -441,6 +534,7 @@ func runRefresh(args []string, options Options) error {
 		RestartService: boolFlag(parsed.flags, "restart-service"),
 		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
 		Assets:         options.Assets,
+		AssetsDir:      stringFlag(parsed.flags, "assets-dir"),
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -453,7 +547,8 @@ func runRefresh(args []string, options Options) error {
 
 func runDoctor(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString,
+		"assets-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -465,35 +560,15 @@ func runDoctor(args []string, options Options) error {
 	if err := rejectPositionals("doctor", parsed); err != nil {
 		return err
 	}
-	schemaFlag := boolFlag(parsed.flags, "schema")
-	schemaFile := stringFlag(parsed.flags, "schema-file")
-	if schemaFlag && schemaFile != "" {
-		return fmt.Errorf("use either --schema or --schema-file, not both")
-	}
-	var loadedSchema *schema.LoadedSchema
-	var schemaLabel string
-	if schemaFlag || schemaFile != "" {
-		source := schemaFile
-		if schemaFlag {
-			source = "https://opencode.ai/config.json"
-		}
-		loaded, err := schema.Load(source)
-		if err != nil {
-			return err
-		}
-		loadedSchema = loaded
-		schemaLabel = source
-		if schemaFile != "" {
-			abs, err := filepath.Abs(schemaFile)
-			if err == nil {
-				schemaLabel = abs
-			}
-		}
+	loadedSchema, schemaLabel, err := loadCLISchema(parsed.flags)
+	if err != nil {
+		return err
 	}
 	result, err := install.DoctorProfile(install.DoctorOptions{
 		ConfigDir:   stringFlag(parsed.flags, "config-dir"),
 		Env:         options.Env,
 		Assets:      options.Assets,
+		AssetsDir:   stringFlag(parsed.flags, "assets-dir"),
 		Schema:      loadedSchema,
 		SchemaLabel: schemaLabel,
 	})
@@ -515,6 +590,110 @@ func runDoctor(args []string, options Options) error {
 			} else {
 				fmt.Fprintf(options.Stdout, "%s  %s\n", status, check.Name)
 			}
+		}
+	}
+	if !result.OK {
+		return &exitError{code: 1}
+	}
+	return nil
+}
+
+func runDiff(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"assets-dir": flagString, "overlay": flagStringSlice, "config-dir": flagString,
+		"json": flagBoolean, "exit-code": flagBoolean, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		printHelp(options.Stdout, diffHelp)
+		return nil
+	}
+	if len(parsed.positionals) > 1 {
+		return fmt.Errorf("diff accepts at most one profile name")
+	}
+	profile := ""
+	if len(parsed.positionals) == 1 {
+		profile = parsed.positionals[0]
+	}
+	result, err := install.DiffProfile(install.DiffOptions{
+		Profile:   profile,
+		ConfigDir: stringFlag(parsed.flags, "config-dir"),
+		Env:       options.Env,
+		Assets:    options.Assets,
+		AssetsDir: stringFlag(parsed.flags, "assets-dir"),
+		Overlays:  stringListFlag(parsed.flags, "overlay"),
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		if err := printJSON(options.Stdout, result); err != nil {
+			return err
+		}
+	} else if !result.HasDifferences {
+		fmt.Fprintln(options.Stdout, "No differences.")
+	} else {
+		fmt.Fprintf(options.Stdout, "Diff: current %s -> target %s\n", result.CurrentProfile, result.Profile)
+		if result.ConfigChanged {
+			fmt.Fprint(options.Stdout, result.ConfigDiff)
+		}
+		for _, file := range result.Files {
+			switch file.Change {
+			case "added":
+				fmt.Fprintf(options.Stdout, "+ %s (%s)\n", file.Path, file.ModeTo)
+			case "removed":
+				fmt.Fprintf(options.Stdout, "- %s (%s)\n", file.Path, file.ModeFrom)
+			case "mode-changed":
+				fmt.Fprintf(options.Stdout, "~ %s (mode %s -> %s)\n", file.Path, file.ModeFrom, file.ModeTo)
+			default:
+				if file.ModeFrom != "" || file.ModeTo != "" {
+					fmt.Fprintf(options.Stdout, "~ %s (changed, mode %s -> %s)\n", file.Path, file.ModeFrom, file.ModeTo)
+				} else {
+					fmt.Fprintf(options.Stdout, "~ %s (changed)\n", file.Path)
+				}
+			}
+		}
+	}
+	if boolFlag(parsed.flags, "exit-code") && result.HasDifferences {
+		return &exitError{code: 1}
+	}
+	return nil
+}
+
+func runValidate(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		printHelp(options.Stdout, validateHelp)
+		return nil
+	}
+	if len(parsed.positionals) != 1 {
+		return fmt.Errorf("usage: opencode-kit validate <path> [options]")
+	}
+	loadedSchema, _, err := loadCLISchema(parsed.flags)
+	if err != nil {
+		return err
+	}
+	result, err := validate.Validate(parsed.positionals[0], loadedSchema)
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		if err := printJSON(options.Stdout, result); err != nil {
+			return err
+		}
+	} else if result.OK {
+		fmt.Fprintf(options.Stdout, "ok  %s\n", result.Path)
+	} else {
+		fmt.Fprintf(options.Stdout, "FAIL  %s\n", result.Path)
+		for _, validationError := range result.Errors {
+			fmt.Fprintf(options.Stdout, "  - %s\n", validationError)
 		}
 	}
 	if !result.OK {
@@ -641,6 +820,10 @@ func Run(args []string, options Options) int {
 		runErr = runRefresh(args[1:], options)
 	case "doctor":
 		runErr = runDoctor(args[1:], options)
+	case "diff":
+		runErr = runDiff(args[1:], options)
+	case "validate":
+		runErr = runValidate(args[1:], options)
 	case "uninstall":
 		runErr = runUninstall(args[1:], options)
 	case "drift":

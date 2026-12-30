@@ -239,6 +239,8 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 		"status":    "--config-dir",
 		"refresh":   "--restart-service",
 		"doctor":    "--schema-file",
+		"diff":      "--exit-code",
+		"validate":  "--schema-file",
 		"uninstall": "--dry-run",
 		"drift":     "--upstream-dir",
 	}
@@ -267,5 +269,92 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 	}
 	if code, _, _ := runCLI(t, []string{"build"}, env, assets); code == 0 {
 		t.Fatal("build without a profile should fail")
+	}
+}
+
+func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	writeFile := func(relative, content string) string {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(relative))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	writeFile("config/opencode-kit/components/extra/component.json", `{"name":"extra","description":"extra"}`)
+	writeFile("config/opencode-kit/components/extra/config.json", `{"extra":true}`)
+	writeFile("config/opencode-kit/profiles/custom/profile.json", `{"name":"custom","components":["extra"]}`)
+	overlay := writeFile("overlay.jsonc", `{"model":"cli-overlay-model"}`)
+
+	code, out, stderr := runCLI(t, []string{"profiles", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("profiles failed: %s %s", out, stderr)
+	}
+	if !strings.Contains(out, `"custom"`) {
+		t.Fatalf("custom profile missing from profiles output: %s", out)
+	}
+
+	code, out, stderr = runCLI(t, []string{"build", "custom", "--overlay", overlay}, env, assets)
+	if code != 0 {
+		t.Fatalf("build custom failed: %s %s", out, stderr)
+	}
+	var built map[string]any
+	if err := json.Unmarshal([]byte(out), &built); err != nil {
+		t.Fatal(err)
+	}
+	if built["model"] != "cli-overlay-model" {
+		t.Fatalf("overlay not applied: %#v", built)
+	}
+
+	code, out, stderr = runCLI(t, []string{"install", "custom", "--overlay", overlay}, env, assets)
+	if code != 0 {
+		t.Fatalf("install custom failed: %s %s", out, stderr)
+	}
+	code, out, stderr = runCLI(t, []string{"doctor"}, env, assets)
+	if code != 0 {
+		t.Fatalf("doctor failed: %s %s", out, stderr)
+	}
+
+	code, out, _ = runCLI(t, []string{"diff"}, env, assets)
+	if code != 0 || !strings.Contains(out, "No differences.") {
+		t.Fatalf("unexpected same diff: %d %s", code, out)
+	}
+	code, out, _ = runCLI(t, []string{"diff", "default", "--exit-code"}, env, assets)
+	if code != 1 || !strings.Contains(out, "Diff: current custom -> target default") {
+		t.Fatalf("unexpected exit-code diff: %d %s", code, out)
+	}
+	code, out, _ = runCLI(t, []string{"diff", "default", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("json diff failed: %d %s", code, out)
+	}
+	var diffResult map[string]any
+	if err := json.Unmarshal([]byte(out), &diffResult); err != nil || diffResult["hasDifferences"] != true {
+		t.Fatalf("unexpected json diff: %s %v", out, err)
+	}
+
+	configPath := writeFile("standalone.jsonc", `{"model":"x"}`)
+	code, out, _ = runCLI(t, []string{"validate", configPath}, env, assets)
+	if code != 0 || !strings.Contains(out, "ok") {
+		t.Fatalf("validate file failed: %d %s", code, out)
+	}
+	badPath := writeFile("bad.json", `{invalid`)
+	code, out, _ = runCLI(t, []string{"validate", badPath, "--json"}, env, assets)
+	if code != 1 {
+		t.Fatalf("validate invalid exit = %d: %s", code, out)
+	}
+	var validationResult map[string]any
+	if err := json.Unmarshal([]byte(out), &validationResult); err != nil || validationResult["ok"] != false {
+		t.Fatalf("unexpected validation json: %s %v", out, err)
+	}
+	if code, _, _ := runCLI(t, []string{"diff", "one", "two"}, env, assets); code == 0 {
+		t.Fatal("diff with two profiles should fail")
+	}
+	if code, _, _ := runCLI(t, []string{"validate"}, env, assets); code == 0 {
+		t.Fatal("validate without path should fail")
 	}
 }

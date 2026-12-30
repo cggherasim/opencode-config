@@ -518,3 +518,174 @@ func TestMalformedStateRejected(t *testing.T) {
 		})
 	}
 }
+
+func writeInstallTestFile(t *testing.T, root, relative, content string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(relative))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstallWithCustomAssetsAndOverlays(t *testing.T) {
+	root, env, paths := setup(t)
+	assetsDir := filepath.Join(root, "user-assets")
+	writeInstallTestFile(t, assetsDir, "components/extra/component.json", `{"name":"extra","description":"extra"}`)
+	writeInstallTestFile(t, assetsDir, "components/extra/config.json", `{"extra":true}`)
+	writeInstallTestFile(t, assetsDir, "components/extra/files/commands/extra.md", "extra command")
+	writeInstallTestFile(t, assetsDir, "profiles/custom/profile.json", `{"name":"custom","extends":"default","components":["extra"]}`)
+	overlay := filepath.Join(root, "overlay.jsonc")
+	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"local-model","extra":{"fromOverlay":true}}`)
+
+	options := optionsFor(t, env, "custom")
+	options.AssetsDir = assetsDir
+	options.Overlays = []string{overlay}
+	if _, err := InstallProfile(options); err != nil {
+		t.Fatal(err)
+	}
+	stateData, err := os.ReadFile(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state State
+	if err := json.Unmarshal(stateData, &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.AssetsDir != assetsDir {
+		t.Fatalf("assetsDir = %q, want %q", state.AssetsDir, assetsDir)
+	}
+	if !reflect.DeepEqual(state.Overlays, []string{overlay}) {
+		t.Fatalf("overlays = %v, want [%s]", state.Overlays, overlay)
+	}
+	configData, err := os.ReadFile(filepath.Join(state.OutputDir, "opencode.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(configData, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config["model"] != "local-model" {
+		t.Fatalf("model = %#v", config["model"])
+	}
+	if _, ok := config["extra"]; !ok {
+		t.Fatalf("extra config missing: %v", config)
+	}
+
+	// Refresh reuses the recorded assets dir and overlays.
+	if _, err := RefreshProfile(RefreshOptions{
+		Env:     env,
+		Assets:  os.DirFS(repoRoot(t)),
+		Version: "0.3.0",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("doctor failed after refresh: %#v %v", doctor, err)
+	}
+	foundOverlayCheck := false
+	for _, check := range doctor.Checks {
+		if check.Name == "overlays" && check.OK {
+			foundOverlayCheck = true
+		}
+	}
+	if !foundOverlayCheck {
+		t.Fatalf("overlays doctor check missing: %#v", doctor.Checks)
+	}
+
+	// Changing an overlay file creates managed drift until refresh.
+	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"changed-model"}`)
+	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || doctor.OK {
+		t.Fatalf("doctor should detect overlay drift: %#v %v", doctor, err)
+	}
+	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err != nil {
+		t.Fatal(err)
+	}
+	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("doctor failed after overlay refresh: %#v %v", doctor, err)
+	}
+}
+
+func TestInstallUsesDefaultUserAssets(t *testing.T) {
+	root, env, paths := setup(t)
+	userAssets := filepath.Join(root, "config", "opencode-kit")
+	writeInstallTestFile(t, userAssets, "components/extra/component.json", `{"name":"extra","description":"extra"}`)
+	writeInstallTestFile(t, userAssets, "profiles/from-user/profile.json", `{"name":"from-user","components":["extra"]}`)
+
+	options := optionsFor(t, env, "from-user")
+	if _, err := InstallProfile(options); err != nil {
+		t.Fatal(err)
+	}
+	stateData, err := os.ReadFile(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state State
+	if err := json.Unmarshal(stateData, &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.AssetsDir != "" {
+		t.Fatalf("default user assets should not be recorded as custom assetsDir: %q", state.AssetsDir)
+	}
+	if _, err := os.Stat(filepath.Join(paths.ProfilesDir, "from-user", "opencode.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDiffProfile(t *testing.T) {
+	root, env, paths := setup(t)
+	if _, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)}); err == nil {
+		t.Fatal("expected diff without installation to fail")
+	}
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	same, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || same.HasDifferences || same.ConfigChanged || len(same.Files) != 0 {
+		t.Fatalf("expected no differences: %#v %v", same, err)
+	}
+
+	// Active profile resolution differs when a managed file is modified.
+	managedAgents := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	if err := os.WriteFile(managedAgents, []byte("modified\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	drifted, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !drifted.HasDifferences || len(drifted.Files) != 1 || drifted.Files[0].Change != "changed" {
+		t.Fatalf("expected changed file diff: %#v %v", drifted, err)
+	}
+
+	// Switch/compare against maintainer profile: commands are added and config changes.
+	other, err := DiffProfile(DiffOptions{Profile: "maintainer", Env: env, Assets: testAssets(t)})
+	if err != nil || !other.HasDifferences || !other.ConfigChanged {
+		t.Fatalf("expected maintainer differences: %#v %v", other, err)
+	}
+	if !strings.Contains(other.ConfigDiff, "--- current/opencode.json") || !strings.Contains(other.ConfigDiff, "+++ target/opencode.json") {
+		t.Fatalf("missing unified diff headers: %s", other.ConfigDiff)
+	}
+	addedCommands := false
+	for _, change := range other.Files {
+		if change.Change == "added" && strings.HasPrefix(change.Path, "commands/") {
+			addedCommands = true
+		}
+	}
+	if !addedCommands {
+		t.Fatalf("expected added command files: %#v", other.Files)
+	}
+
+	overlay := filepath.Join(root, "overlay.jsonc")
+	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"diff-model"}`)
+	overlaid, err := DiffProfile(DiffOptions{Profile: "maintainer", Overlays: []string{overlay}, Env: env, Assets: testAssets(t)})
+	if err != nil || !overlaid.ConfigChanged {
+		t.Fatalf("expected overlay config diff: %#v %v", overlaid, err)
+	}
+}
