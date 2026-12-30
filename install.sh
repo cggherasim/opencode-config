@@ -80,12 +80,38 @@ case "$(uname -m)" in
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
 
-if [ -z "$VERSION" ]; then
-  if ! VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${RELEASES_BASE}/latest" 2>/dev/null)"; then
+if command -v curl >/dev/null 2>&1; then
+  downloader="curl"
+elif command -v wget >/dev/null 2>&1; then
+  downloader="wget"
+else
+  die "curl or wget is required"
+fi
+
+fetch() {
+  if [ "$downloader" = "curl" ]; then
+    curl -fsSL "$1" -o "$2"
+  else
+    wget -qO "$2" "$1"
+  fi
+}
+
+resolve_latest() {
+  if [ "$downloader" = "curl" ]; then
+    latest_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${RELEASES_BASE}/latest" 2>/dev/null || true)"
+  else
+    latest_url="$(wget --max-redirect=0 --server-response -O /dev/null "${RELEASES_BASE}/latest" 2>&1 | sed -n 's/^[[:space:]][[:space:]]*[Ll]ocation: *//p' | tail -n 1 | tr -d '\r')"
+  fi
+  [ -n "$latest_url" ] || die "could not determine the latest release tag"
+  tag="${latest_url##*/}"
+  if [ -z "$tag" ] || [ "$tag" = "latest" ]; then
     die "could not determine the latest release tag"
   fi
-  VERSION="${VERSION##*/}"
-  [ -n "$VERSION" ] && [ "$VERSION" != "latest" ] || die "could not determine the latest release tag"
+  printf '%s\n' "$tag"
+}
+
+if [ -z "$VERSION" ]; then
+  VERSION="$(resolve_latest)"
 fi
 
 case "$VERSION" in
@@ -111,25 +137,10 @@ if [ "$DRY_RUN" = "true" ]; then
 fi
 
 command -v tar >/dev/null 2>&1 || die "tar is required"
-if command -v curl >/dev/null 2>&1; then
-  downloader="curl"
-elif command -v wget >/dev/null 2>&1; then
-  downloader="wget"
-else
-  die "curl or wget is required"
-fi
 
 tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/opencode-kit-install.XXXXXX")"
-cleanup() { rm -rf "$tmp_dir"; }
+cleanup() { rm -rf "${tmp_dir:?}"; }
 trap cleanup EXIT HUP INT TERM
-
-fetch() {
-  if [ "$downloader" = "curl" ]; then
-    curl -fsSL "$1" -o "$2"
-  else
-    wget -qO "$2" "$1"
-  fi
-}
 
 say "Downloading checksums..."
 fetch "$checksums_url" "${tmp_dir}/checksums.txt"
