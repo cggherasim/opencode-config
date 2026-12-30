@@ -1,0 +1,41 @@
+# Security
+
+`opencode-kit` manages files in your OpenCode configuration directory. Treat
+profiles and components as trusted code.
+
+## Trust boundaries
+
+- `opencode.json` can define permissions, MCP servers, and plugins.
+- `AGENTS.md` and agent files control agent instructions.
+- `commands/` entries can include shell blocks that OpenCode runs when a
+  command is expanded.
+- `plugins/` entries can execute code.
+- `skills/` entries contain instructions and helper scripts.
+
+Review community components and third-party skill overrides before enabling
+them. Do not install profiles from untrusted sources.
+
+## Managed writes
+
+The CLI:
+
+- links only allow-listed root entries;
+- rejects path traversal and symlinks inside component file trees;
+- blocks overwriting non-owned paths unless `--force` is used;
+- backs up replaced paths to timestamped sibling paths;
+- records owned symlinks in state and removes only owned links on uninstall;
+- validates links and config parsing before/after install;
+- runs `opencode service restart` without a shell when requested.
+
+## Secrets
+
+Never commit API keys, tokens, cookies, private keys, environment files, or
+OpenCode authentication state. Use environment references such as
+`{env:MCP_API_KEY}` in configuration instead of literal secrets.
+
+`opencode-kit` does not manage provider credentials or `auth.json`.
+
+## Reporting
+
+See [SECURITY.md](../SECURITY.md) for reporting vulnerabilities. Do not include
+live credentials or private data in public issues.
