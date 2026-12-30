@@ -46,7 +46,7 @@ jobs:
           fi
       - run: go vet ./...
       - run: go test -race ./...
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: "v2.20.7"
