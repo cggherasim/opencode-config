@@ -1,8 +1,9 @@
 # OpenCode skill overrides
 
 These are snapshot copies of third-party skills with local OpenCode
-adaptations. `install.sh` links them into `~/.config/opencode/skills`, which
-takes precedence over the upstream copies in `~/.agents/skills`.
+adaptations. `install.sh` links this directory as
+`~/.config/opencode/skills`, which takes precedence over the upstream copies
+in `~/.agents/skills`.
 
 Captured: 2026-12-30
 
