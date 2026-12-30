@@ -56,6 +56,7 @@ Commands:
   validate PATH         Validate a config file or rendered tree
   uninstall             Remove symlinks owned by opencode-kit
   drift                 Check skill override snapshots against upstream copies
+  completion SHELL      Generate shell completion scripts
 
 Global options:
   --help, -h            Show help (use with a command for command options)
@@ -125,6 +126,8 @@ Options:
   --json                Print machine-readable JSON
   --config-dir DIR      Use a custom OpenCode config directory
   --assets-dir DIR      Override the recorded user assets directory
+  --fix                 Repair safe issues found by doctor
+  --dry-run             Show repair actions without changing files
   --help, -h            Show this help
 `
 
@@ -151,11 +154,19 @@ Options:
 `
 
 const uninstallHelp = `Usage:
-  opencode-kit uninstall [--dry-run] [--config-dir DIR] [--help]
+  opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR] [--help]
 
 Options:
   --dry-run             Show planned actions without changing files
+  --purge               Also remove managed profile data
   --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
+
+const completionHelp = `Usage:
+  opencode-kit completion <bash|zsh|fish|powershell>
+
+Options:
   --help, -h            Show this help
 `
 
@@ -280,6 +291,20 @@ func printJSON(writer io.Writer, value any) error {
 	}
 	_, err = fmt.Fprintln(writer, string(output))
 	return err
+}
+
+func printDoctorChecks(writer io.Writer, checks []install.DoctorCheck) {
+	for _, check := range checks {
+		status := "ok"
+		if !check.OK {
+			status = "FAIL"
+		}
+		if check.Detail != "" {
+			fmt.Fprintf(writer, "%s  %s: %s\n", status, check.Name, check.Detail)
+		} else {
+			fmt.Fprintf(writer, "%s  %s\n", status, check.Name)
+		}
+	}
 }
 
 func loadCLISchema(flags map[string]any) (*schema.LoadedSchema, string, error) {
@@ -548,7 +573,7 @@ func runRefresh(args []string, options Options) error {
 func runDoctor(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString,
-		"assets-dir": flagString, "help": flagBoolean,
+		"assets-dir": flagString, "fix": flagBoolean, "dry-run": flagBoolean, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -560,9 +585,41 @@ func runDoctor(args []string, options Options) error {
 	if err := rejectPositionals("doctor", parsed); err != nil {
 		return err
 	}
+	fix := boolFlag(parsed.flags, "fix")
+	dryRun := boolFlag(parsed.flags, "dry-run")
+	if dryRun && !fix {
+		return fmt.Errorf("--dry-run requires --fix")
+	}
 	loadedSchema, schemaLabel, err := loadCLISchema(parsed.flags)
 	if err != nil {
 		return err
+	}
+	if fix {
+		result, err := install.RepairProfile(install.RepairOptions{
+			ConfigDir:   stringFlag(parsed.flags, "config-dir"),
+			Env:         options.Env,
+			Assets:      options.Assets,
+			AssetsDir:   stringFlag(parsed.flags, "assets-dir"),
+			Schema:      loadedSchema,
+			SchemaLabel: schemaLabel,
+			DryRun:      dryRun,
+			Version:     options.Version,
+		})
+		if err != nil {
+			return err
+		}
+		if boolFlag(parsed.flags, "json") {
+			if err := printJSON(options.Stdout, result); err != nil {
+				return err
+			}
+		} else {
+			writeLines(options.Stdout, result.Messages)
+			printDoctorChecks(options.Stdout, result.Doctor.Checks)
+		}
+		if result.Doctor.OK || (result.DryRun && len(result.Messages) > 0) {
+			return nil
+		}
+		return &exitError{code: 1}
 	}
 	result, err := install.DoctorProfile(install.DoctorOptions{
 		ConfigDir:   stringFlag(parsed.flags, "config-dir"),
@@ -580,17 +637,7 @@ func runDoctor(args []string, options Options) error {
 			return err
 		}
 	} else {
-		for _, check := range result.Checks {
-			status := "ok"
-			if !check.OK {
-				status = "FAIL"
-			}
-			if check.Detail != "" {
-				fmt.Fprintf(options.Stdout, "%s  %s: %s\n", status, check.Name, check.Detail)
-			} else {
-				fmt.Fprintf(options.Stdout, "%s  %s\n", status, check.Name)
-			}
-		}
+		printDoctorChecks(options.Stdout, result.Checks)
 	}
 	if !result.OK {
 		return &exitError{code: 1}
@@ -703,7 +750,9 @@ func runValidate(args []string, options Options) error {
 }
 
 func runUninstall(args []string, options Options) error {
-	parsed, err := parseFlags(args, map[string]flagType{"dry-run": flagBoolean, "config-dir": flagString, "help": flagBoolean})
+	parsed, err := parseFlags(args, map[string]flagType{
+		"dry-run": flagBoolean, "purge": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+	})
 	if err != nil {
 		return err
 	}
@@ -716,6 +765,7 @@ func runUninstall(args []string, options Options) error {
 	}
 	messages, _, err := install.UninstallProfile(install.UninstallOptions{
 		DryRun:    boolFlag(parsed.flags, "dry-run"),
+		Purge:     boolFlag(parsed.flags, "purge"),
 		ConfigDir: stringFlag(parsed.flags, "config-dir"),
 		Env:       options.Env,
 	})
@@ -828,6 +878,8 @@ func Run(args []string, options Options) int {
 		runErr = runUninstall(args[1:], options)
 	case "drift":
 		runErr = runDrift(args[1:], options)
+	case "completion":
+		runErr = runCompletion(args[1:], options)
 	default:
 		runErr = fmt.Errorf("unknown command: %s", args[0])
 	}

@@ -178,11 +178,12 @@ opencode-kit profiles [--json] [--assets-dir DIR]
 opencode-kit build <profile> [--out DIR] [--assets-dir DIR] [--overlay FILE]...
 opencode-kit status [--json] [--config-dir DIR]
 opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR] [--assets-dir DIR]
-opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--assets-dir DIR]
+opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--assets-dir DIR] [--fix] [--dry-run]
 opencode-kit diff [profile] [--assets-dir DIR] [--overlay FILE]... [--config-dir DIR] [--json] [--exit-code]
 opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
-opencode-kit uninstall [--dry-run] [--config-dir DIR]
+opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR]
+opencode-kit completion <bash|zsh|fish|powershell>
 ```
 
 ### `install`
@@ -265,8 +266,19 @@ configuration directory, optionally against a schema. `opencode-kit diff`
 previews config and file differences before switching profiles or modifying
 overlays; add `--exit-code` for scripting.
 
+`opencode-kit doctor --fix` safely re-renders stale managed content and repairs
+missing owned symlinks without overwriting non-owned paths. Use
+`doctor --fix --dry-run` to preview repairs.
+
 `opencode-kit refresh` re-renders and relinks the active profile after upgrading
 the CLI.
+
+`opencode-kit uninstall --purge` removes owned symlinks, state, and managed
+profile data under `$XDG_DATA_HOME/opencode-kit`; user assets in
+`$XDG_CONFIG_HOME/opencode-kit` are left untouched. The default `uninstall` keeps
+managed profile data.
+
+Shell completions are generated with `opencode-kit completion bash|zsh|fish|powershell`.
 
 ## Skill overrides and drift
 
