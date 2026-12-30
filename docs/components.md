@@ -22,7 +22,8 @@ components/<id>/
 ```
 
 `name` must match the directory name and use lowercase letters, digits, and
-hyphens.
+hyphens. Custom components live under `$XDG_CONFIG_HOME/opencode-kit/components/`
+(or a root selected with `--assets-dir`) and layer over built-in components.
 
 ## Included components
 

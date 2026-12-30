@@ -85,10 +85,17 @@ install command or run `opencode service restart`.
 
 ## What you get
 
-- **Layered profiles** — profiles extend other profiles and compose reusable
-  components into a complete config tree.
+- **Layered profiles** — built-in and user profiles extend other profiles and
+  compose reusable components into a complete config tree.
+- **Custom assets** — add profiles and components under
+  `$XDG_CONFIG_HOME/opencode-kit/` or pass `--assets-dir`; user assets override
+  built-ins by profile/component ID.
+- **Local config overlays** — merge local JSON/JSONC fragments with repeatable
+  `--overlay FILE` flags, recorded in state and reapplied by `refresh`.
 - **Deterministic resolution** — JSON/JSONC config fragments deep-merge with
   predictable rules and files overlay by path.
+- **Preview and validation** — `diff` previews profile/config changes and
+  `validate` checks arbitrary config files or rendered trees.
 - **Managed installs** — resolved output lives in a managed directory; only
   known root entries are symlinked into `~/.config/opencode`.
 - **Safe changes** — conflicts stop the install unless `--force` backs up the
@@ -125,6 +132,21 @@ Write the full resolved tree to an empty directory:
 opencode-kit build default --out ./preview
 ```
 
+### Custom profiles and components
+
+User assets live under `$XDG_CONFIG_HOME/opencode-kit/` by default:
+
+```text
+opencode-kit/
+├── profiles/<id>/profile.json
+└── components/<id>/component.json
+```
+
+They are layered over the built-in assets. A user profile or component
+directory replaces the built-in directory with the same ID. Use
+`--assets-dir DIR` on `profiles`, `build`, `install`, `refresh`, `doctor`, or
+`diff` to select a different user assets root.
+
 ## Components
 
 Components are reusable building blocks under `components/<id>/`:
@@ -151,12 +173,14 @@ Included components:
 ## CLI
 
 ```text
-opencode-kit install [profile] [--force] [--dry-run] [--restart-service] [--config-dir DIR]
-opencode-kit profiles [--json]
-opencode-kit build <profile> [--out DIR]
+opencode-kit install [profile] [--force] [--dry-run] [--restart-service] [--config-dir DIR] [--assets-dir DIR] [--overlay FILE]...
+opencode-kit profiles [--json] [--assets-dir DIR]
+opencode-kit build <profile> [--out DIR] [--assets-dir DIR] [--overlay FILE]...
 opencode-kit status [--json] [--config-dir DIR]
-opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR]
-opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR]
+opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR] [--assets-dir DIR]
+opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--assets-dir DIR]
+opencode-kit diff [profile] [--assets-dir DIR] [--overlay FILE]... [--config-dir DIR] [--json] [--exit-code]
+opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR]
 ```
@@ -194,8 +218,25 @@ symlink is removed.
 | Path | Default |
 | --- | --- |
 | Config target | `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode` |
+| User assets | `$XDG_CONFIG_HOME/opencode-kit/{profiles,components}` or `~/.config/opencode-kit/{profiles,components}` |
 | Resolved profiles | `$XDG_DATA_HOME/opencode-kit/profiles/<profile>` or `~/.local/share/opencode-kit/profiles/<profile>` |
 | State | `$XDG_STATE_HOME/opencode-kit/state.json` or `~/.local/state/opencode-kit/state.json` |
+
+### Overlays and previewing
+
+`--overlay FILE` accepts a JSON or JSONC object and can be repeated. Overlays
+apply after profile resolution in argument order using the same merge rules as
+config fragments (`null` deletes keys). Installed overlays and any custom
+`--assets-dir` are recorded in state so `refresh` and `doctor` reproduce the
+same output.
+
+```bash
+opencode-kit build maintainer --overlay ./local.jsonc
+opencode-kit diff maintainer --overlay ./local.jsonc
+opencode-kit install maintainer --overlay ./local.jsonc
+opencode-kit diff --exit-code
+opencode-kit validate ./preview
+```
 
 ### Backups and force
 
@@ -218,6 +259,11 @@ opencode-kit doctor --schema
 opencode-kit doctor --schema-file ./local-schema.json
 opencode-kit doctor --json
 ```
+
+`opencode-kit validate PATH` validates any JSON/JSONC config file or rendered
+configuration directory, optionally against a schema. `opencode-kit diff`
+previews config and file differences before switching profiles or modifying
+overlays; add `--exit-code` for scripting.
 
 `opencode-kit refresh` re-renders and relinks the active profile after upgrading
 the CLI.

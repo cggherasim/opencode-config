@@ -231,3 +231,97 @@ func TestSymlinksRejected(t *testing.T) {
 		t.Fatal("expected symlink rejection")
 	}
 }
+
+func TestLayeredAssetsAndOverrides(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "components/custom/component.json", `{"name":"custom","description":"custom component"}`)
+	writeFile(t, root, "components/custom/config.json", `{"custom":{"enabled":true}}`)
+	writeFile(t, root, "components/custom/files/commands/custom.md", "custom command")
+	writeFile(t, root, "profiles/custom/profile.json", `{"name":"custom","extends":"default","components":["custom"]}`)
+	writeFile(t, root, "components/safety/component.json", `{"name":"safety","description":"overridden safety"}`)
+	writeFile(t, root, "components/safety/files/AGENTS.md", "overridden agents")
+
+	layered := NewLayeredFS(testAssets(t), os.DirFS(root))
+	profiles, err := ListProfiles(layered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		names = append(names, profile.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"custom", "default", "maintainer"}) {
+		t.Fatalf("profiles = %v", names)
+	}
+
+	custom, err := ResolveProfile(layered, "custom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(custom.ProfileChain, []string{"default", "custom"}) {
+		t.Fatalf("profile chain = %v", custom.ProfileChain)
+	}
+	if custom.Config["custom"] == nil {
+		t.Fatal("custom component config was not merged")
+	}
+	if string(custom.Files["commands/custom.md"].Data) != "custom command" {
+		t.Fatal("custom component file missing")
+	}
+
+	defaultProfile, err := ResolveProfile(layered, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(defaultProfile.Files["AGENTS.md"].Data) != "overridden agents" {
+		t.Fatalf("user component did not replace built-in component: %q", defaultProfile.Files["AGENTS.md"].Data)
+	}
+}
+
+func TestApplyConfigOverlays(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.jsonc")
+	second := filepath.Join(dir, "second.json")
+	if err := os.WriteFile(first, []byte(`{
+		// local override
+		"model": "first",
+		"overlay": {"a": 1},
+		"nullify": null,
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte(`{"model":"second","overlay":{"b":2}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveProfile(testAssets(t), "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlaid, err := ApplyConfigOverlays(resolved, []string{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overlaid.Config["model"] != "second" {
+		t.Fatalf("model = %#v", overlaid.Config["model"])
+	}
+	overlay, ok := overlaid.Config["overlay"].(map[string]any)
+	if !ok || overlay["a"] == nil || overlay["b"] == nil {
+		t.Fatalf("unexpected overlay config: %#v", overlaid.Config["overlay"])
+	}
+	if _, exists := overlaid.Config["nullify"]; exists {
+		t.Fatal("null overlay value did not delete key")
+	}
+
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte(`[1,2,3]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyConfigOverlays(resolved, []string{bad}); err == nil {
+		t.Fatal("expected non-object overlay error")
+	}
+	if _, err := ApplyConfigOverlays(resolved, []string{dir}); err == nil {
+		t.Fatal("expected directory overlay error")
+	}
+	if _, err := ApplyConfigOverlays(resolved, []string{filepath.Join(dir, "missing.json")}); err == nil {
+		t.Fatal("expected missing overlay error")
+	}
+}

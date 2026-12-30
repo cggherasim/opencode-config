@@ -5,6 +5,12 @@ do not take positional arguments reject unexpected values. `--version` prints
 the release tag version for release builds, the Go module version for
 `go install ...@vX.Y.Z`, or `dev` for local builds.
 
+Commands that resolve profiles or validate installations accept:
+
+- `--assets-dir DIR` — use a custom user assets root instead of
+  `$XDG_CONFIG_HOME/opencode-kit` (or the recorded root for `refresh`/`doctor`).
+- `--overlay FILE` — merge a JSON/JSONC config fragment (repeatable).
+
 ## `install [profile]`
 
 Resolve and install a profile. The default profile is `default`.
@@ -15,6 +21,9 @@ Options:
 - `--dry-run` — print planned actions without writing files.
 - `--restart-service` — run `opencode service restart` after success.
 - `--config-dir DIR` — override the OpenCode config directory.
+- `--assets-dir DIR` — use a custom user assets root and record it in state.
+- `--overlay FILE` — merge a JSON/JSONC config overlay (repeatable) and record
+  the absolute paths in state.
 
 Behavior:
 
@@ -22,17 +31,23 @@ Behavior:
 - Owned links from the previously installed profile are replaced safely when
   switching profiles.
 - Links for entries not present in the new profile are removed if owned.
+- Overlays are applied after profile resolution in argument order using merge-patch semantics.
 - The managed tree is rendered into a staging directory and swapped into place.
 - After success, links and config are validated and state is written.
+- Re-running `install` without `--assets-dir`/`--overlay` uses the default user
+  assets root and clears recorded overlays.
 
 ## `profiles`
 
-List available profiles, optionally with `--json`.
+List available profiles from built-ins plus user assets. Supports `--json` and
+`--assets-dir DIR`.
 
 ## `build <profile>`
 
 Without `--out`, prints the resolved `opencode.json` to stdout. With `--out DIR`,
 writes the full resolved tree to an empty or non-existent directory.
+
+Options: `--out DIR`, `--assets-dir DIR`, repeatable `--overlay FILE`.
 
 ## `status`
 
@@ -43,15 +58,17 @@ if issues exist.
 ## `refresh`
 
 Re-render and relink the active profile using the currently installed binary.
-Useful after upgrading `opencode-kit`.
+Recorded assets roots and overlays are reapplied. Useful after upgrading
+`opencode-kit` or editing an overlay file.
 
-Options: `--dry-run`, `--restart-service`, `--config-dir DIR`.
+Options: `--dry-run`, `--restart-service`, `--config-dir DIR`, `--assets-dir DIR`
+(overrides the recorded assets root).
 
 ## `doctor`
 
-Validate state, the recorded profile, managed tree contents, owned symlinks,
-and config JSON. The managed tree must match what the current binary renders
-for the installed profile.
+Validate state, recorded assets/overlays/profile, managed tree contents, owned
+symlinks, and config JSON. The managed tree must match what the current binary
+renders for the installed profile and overlays.
 
 Options:
 
@@ -59,8 +76,46 @@ Options:
 - `--schema-file PATH` — validate against a local JSON schema file.
 - `--json` — print checks as JSON.
 - `--config-dir DIR` — override the OpenCode config directory.
+- `--assets-dir DIR` — override the recorded assets root for this check.
 
 Exits non-zero when any check fails.
+
+## `diff [profile]`
+
+Compare the active managed tree with a target profile resolution.
+
+- With no profile, compares the active profile (including its recorded assets
+  root and overlays) against the managed tree.
+- With a profile, compares the managed tree against that profile. Overlays
+  apply only when passed with `--overlay`; `--assets-dir` overrides the assets
+  root.
+- Reports `opencode.json` unified diff and added/removed/changed/mode-changed
+  files.
+
+Options:
+
+- `--assets-dir DIR`
+- `--overlay FILE` (repeatable)
+- `--config-dir DIR`
+- `--json` — structured `DiffResult` with `hasDifferences`, `configChanged`,
+  `configDiff`, and `files`.
+- `--exit-code` — exit `1` when differences exist.
+
+## `validate PATH`
+
+Validate a JSON/JSONC config file or a rendered configuration directory.
+
+- Files must parse as a JSON/JSONC object.
+- Directories must contain `opencode.json`, use only allow-listed top-level
+  entries, and contain no symlinks.
+
+Options:
+
+- `--schema` — validate against `https://opencode.ai/config.json`.
+- `--schema-file PATH` — validate against a local JSON schema file.
+- `--json` — print structured result.
+
+Exits non-zero when validation fails.
 
 ## `uninstall`
 
@@ -88,5 +143,6 @@ Exits non-zero when drift is found.
 ## Exit codes
 
 - `0` — success
-- non-zero — validation error, conflict, not installed, unhealthy doctor/status
-  check, or drift detected
+- `1` — validation error, conflict, not installed, unhealthy doctor/status
+  check, drift detected, `diff --exit-code` with differences, or `validate`
+  failure
