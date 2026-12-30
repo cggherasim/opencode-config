@@ -60,8 +60,8 @@ ln -sfn "$HOME/.config/opencode-config/opencode/agents/security-reviewer.md" \
   "$HOME/.config/opencode/agents/security-reviewer.md"
 
 mkdir -p "$HOME/.config/opencode/skills"
-for skill in "$HOME/.config/opencode-config/opencode/skills"/*; do
-  ln -sfn "$skill" "$HOME/.config/opencode/skills/$(basename "$skill")"
+for skill in "$HOME/.config/opencode-config/opencode/skills"/*/; do
+  ln -sfn "${skill%/}" "$HOME/.config/opencode/skills/$(basename "$skill")"
 done
 ```
 
@@ -104,6 +104,25 @@ install; active OpenCode clients may briefly disconnect.
 OpenCode gives precedence over global compatibility locations such as
 `~/.agents/skills`. Keep unmodified third-party skills installed through
 `npx skills`; these repository overrides take precedence by skill ID.
+
+Each override is a snapshot of its upstream skill with a small local
+adaptation. `opencode/skills/manifest.json` records the upstream source and
+baseline file hashes, and `opencode/skills/README.md` records the local changes.
+
+After updating third-party skills with `npx skills update`, check whether an
+override needs to be refreshed:
+
+```bash
+python3 scripts/check-skill-drift.py
+```
+
+If drift is reported, merge the upstream change into the corresponding
+`opencode/skills/<id>/` directory, rerun the installer tests, then record the
+new baseline with:
+
+```bash
+python3 scripts/check-skill-drift.py --record
+```
 
 ## Branch
 

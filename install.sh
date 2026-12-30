@@ -130,7 +130,6 @@ TARGETS=(
 # Keep in sync with the directories under opencode/skills/.
 SKILLS=(
   "brainstorming"
-  "composio"
   "dispatching-parallel-agents"
   "executing-plans"
   "requesting-code-review"
@@ -141,7 +140,6 @@ SKILLS=(
   "using-git-worktrees"
   "using-superpowers"
   "writing-plans"
-  "writing-skills"
 )
 
 say "Config base: $CONFIG_BASE"
