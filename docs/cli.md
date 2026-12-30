@@ -77,8 +77,15 @@ Options:
 - `--json` — print checks as JSON.
 - `--config-dir DIR` — override the OpenCode config directory.
 - `--assets-dir DIR` — override the recorded assets root for this check.
+- `--fix` — safely repair repairable issues (stale managed content, missing or
+  incorrect owned symlinks) without overwriting non-owned paths.
+- `--dry-run` — used with `--fix`, shows planned repairs without changing files.
 
-Exits non-zero when any check fails.
+With `--fix --json`, the output contains `repaired`, `dryRun`, `messages`, and
+the final `doctor` result. `--fix` preserves recorded assets and overlays.
+
+Exits non-zero when any check fails, a repair conflict is encountered, or the
+final doctor checks remain unhealthy.
 
 ## `diff [profile]`
 
@@ -121,9 +128,25 @@ Exits non-zero when validation fails.
 
 Remove symlinks recorded as owned by `opencode-kit` and remove the state file.
 Foreign files, regular directories, and non-owned symlinks are left alone.
-Managed profile data under the data directory is kept.
+Managed profile data under the data directory is kept unless `--purge` is used.
 
-Options: `--dry-run`, `--config-dir DIR`.
+Options:
+
+- `--dry-run` — show planned removals without changing files.
+- `--purge` — also remove managed data under `$XDG_DATA_HOME/opencode-kit`,
+  including all managed profile output. User assets under
+  `$XDG_CONFIG_HOME/opencode-kit` are never touched.
+- `--config-dir DIR` — override the OpenCode config directory.
+
+## `completion SHELL`
+
+Print a shell completion script for `bash`, `zsh`, `fish`, or `powershell`.
+
+```bash
+opencode-kit completion bash > ~/.local/share/bash-completion/completions/opencode-kit
+opencode-kit completion zsh > ~/.zsh/completions/_opencode-kit
+opencode-kit completion fish > ~/.config/fish/completions/opencode-kit.fish
+```
 
 ## `drift`
 

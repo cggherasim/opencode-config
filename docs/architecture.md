@@ -102,7 +102,9 @@ After installation, links must point to the managed tree and the rendered
 `opencode.json` must parse. `status` and `doctor` re-check state, links, targets,
 and config parsing. `doctor` also verifies that the recorded profile exists in the embedded/user
 assets, that recorded overlays apply, and that the managed tree contents and
-modes match the current resolved output. `diff` compares the managed tree with a
-target profile resolution and `validate` checks arbitrary config files or
-rendered trees. Optional schema validation uses the OpenCode JSON schema and
-resolves external `$ref` schemas such as `models.dev`.
+modes match the current resolved output. `doctor --fix` reuses the install
+planner to re-render stale content and repair owned/missing links without
+overwriting non-owned paths. `diff` compares the managed tree with a target
+profile resolution and `validate` checks arbitrary config files or rendered
+trees. Optional schema validation uses the OpenCode JSON schema and resolves
+external `$ref` schemas such as `models.dev`.
