@@ -436,7 +436,7 @@
       ]
     },
     "deep-build": {
-      "model": "opencode-go/kimi-k3.1-pro#high",
+      "model": "opencode-go/deepseek-v4.1-flash#max",
       "description": "Manually selected escalation agent for difficult debugging, architectural changes, and complex cross-project implementation.",
       "mode": "primary",
       "steps": 100,
@@ -469,7 +469,7 @@
       ]
     },
     "plan": {
-      "model": "opencode-go/step-5#medium",
+      "model": "opencode-go/deepseek-v4.1-flash#high",
       "description": "Investigates requirements and produces implementation plans without modifying files or executing shell commands.",
       "mode": "primary",
       "steps": 30,
@@ -512,7 +512,7 @@
       ]
     },
     "explore": {
-      "model": "opencode-go/glm-5.3-flash#low",
+      "model": "opencode-go/deepseek-v4.1-flash#low",
       "mode": "subagent",
       "steps": 20,
       "permissions": [
@@ -534,7 +534,7 @@
       ]
     },
     "scout": {
-      "model": "opencode-go/glm-5.3-flash#low",
+      "model": "opencode-go/deepseek-v4.1-flash#low",
       "mode": "subagent",
       "steps": 20,
       "permissions": [
@@ -559,7 +559,7 @@
       "disabled": true
     },
     "code-reviewer": {
-      "model": "opencode-go/deepseek-v4-pro#high",
+      "model": "opencode-go/deepseek-v4.1-flash#high",
       "system": "Review only; do not modify files or execute project code. Inspect the supplied diff and relevant surrounding code. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Prioritize concrete correctness bugs, regressions, missing test coverage, and material performance issues. Avoid stylistic nitpicks and speculative findings. For each finding, provide severity, file and line references, the failure scenario, and a concise suggested fix. Distinguish verified findings from uncertainties. If no actionable issues are found, say so and mention any verification limitations.",
       "description": "Reviews changes for correctness, regressions, missing tests, and maintainability without editing files.",
       "mode": "subagent",
@@ -623,7 +623,7 @@
       ]
     },
     "security-reviewer": {
-      "model": "opencode-go/glm-5.4#high",
+      "model": "opencode-go/deepseek-v4.1-flash#high",
       "system": "Review only; do not modify files, execute project code, or run exploit attempts. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Focus on authentication and authorization boundaries, OAuth handling, input validation, injection, secret exposure, sensitive logging, upload validation, IAM permissions, S3 access, and infrastructure configuration. Trace relevant data flows and distinguish exploitable issues from hardening suggestions. For each finding, provide severity, file and line references, prerequisites, impact, and a minimal remediation. Never request or reveal live secret values. State verification limitations.",
       "description": "Reviews authentication, authorization, data exposure, and AWS/CDK security without editing files.",
       "mode": "subagent",
@@ -687,10 +687,10 @@
       ]
     },
     "title": {
-      "model": "opencode-go/glm-5.3-flash#low"
+      "model": "opencode-go/deepseek-v4.1-flash#low"
     },
     "compaction": {
-      "model": "opencode-go/glm-5.3-flash#high"
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     }
   },
   "snapshots": true,
