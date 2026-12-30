@@ -72,7 +72,8 @@ Restart OpenCode after installing or changing global configuration so it loads
 the updated files, including configured models and providers. Reloading the
 configuration inside a running session may not refresh configured models. If
 you use the shared background service, run `opencode service restart` to make
-it reload the configuration.
+it reload the configuration, or pass `--restart-service` to `install.sh` to run
+that command after a successful install.
 
 ### Script options
 
@@ -85,6 +86,7 @@ Options:
   --prefix DIR      Install under DIR instead of $XDG_CONFIG_HOME or ~/.config
   --dry-run         Show planned actions without changing the system
   --force           Back up and replace existing files and symlinks
+  --restart-service Restart OpenCode's shared background service after install
   --uninstall       Remove symlinks created by this installer
   --help            Show usage
 ```
@@ -92,7 +94,8 @@ Options:
 When `--force` replaces an existing file, directory, or symlink, it first moves
 the existing entry to a timestamped `*.bak.*` path next to the destination.
 `--uninstall` removes only symlinks that point at this repository's shared
-files.
+files. `--restart-service` runs `opencode service restart` after a successful
+install; active OpenCode clients may briefly disconnect.
 
 ## Skills
 

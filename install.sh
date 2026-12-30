@@ -13,6 +13,7 @@ set -euo pipefail
 #   --prefix DIR      Install under DIR instead of $XDG_CONFIG_HOME or ~/.config
 #   --dry-run         Show what would be done, but do not change the system
 #   --force           Back up and replace existing files and symlinks
+#   --restart-service Restart OpenCode's shared background service after install
 #   --help            Show usage
 #   --uninstall       Remove symlinks created by this script (does not delete the
 #                     cloned repository)
@@ -28,6 +29,7 @@ PREFIX=""
 DRY_RUN="false"
 FORCE="false"
 UNINSTALL="false"
+RESTART_SERVICE="false"
 BACKUP_SUFFIX="$(date +%Y%m%d-%H%M%S)"
 
 usage() {
@@ -41,6 +43,7 @@ Options:
   --prefix DIR      Install under DIR instead of the default ~/.config
   --dry-run         Show planned actions without changing the system
   --force           Back up and replace existing files and symlinks
+  --restart-service Restart OpenCode's shared background service after install
   --uninstall       Remove symlinks created by this installer
   --help            Show this help text
 
@@ -83,6 +86,9 @@ while [ "$#" -gt 0 ]; do
       ;;
     --force)
       FORCE="true"
+      ;;
+    --restart-service)
+      RESTART_SERVICE="true"
       ;;
     --uninstall)
       UNINSTALL="true"
@@ -143,6 +149,9 @@ say "Repository directory: $REPO_DIR"
 say "OpenCode directory: $OPENCODE_DIR"
 
 if [ "$UNINSTALL" = "true" ]; then
+  if [ "$RESTART_SERVICE" = "true" ]; then
+    die "--restart-service cannot be used with --uninstall"
+  fi
   say "Uninstalling OpenCode configuration symlinks..."
   for target in "${TARGETS[@]}"; do
     dest="$OPENCODE_DIR/$target"
@@ -245,6 +254,9 @@ for skill in "${SKILLS[@]}"; do
 done
 
 if [ "$DRY_RUN" = "true" ]; then
+  if [ "$RESTART_SERVICE" = "true" ]; then
+    run opencode service restart
+  fi
   say "Dry run complete; no changes were made."
   exit 0
 fi
@@ -269,5 +281,18 @@ for skill in "${SKILLS[@]}"; do
   [ -e "$dest" ] || die "validation failed: $dest points to a missing target"
 done
 
-say "Installation complete. Restart OpenCode so it loads the updated configuration, including configured models."
-say "If you use OpenCode's shared background service, restart it with: opencode service restart"
+if [ "$RESTART_SERVICE" = "true" ]; then
+  if command -v opencode >/dev/null 2>&1; then
+    say "Restarting OpenCode's shared background service..."
+    if ! run opencode service restart; then
+      die "failed to restart OpenCode's shared background service; run 'opencode service restart' manually"
+    fi
+    say "Installation complete. OpenCode's shared background service was restarted."
+  else
+    say "Installation complete, but opencode was not found on PATH; restart OpenCode manually to load the updated configuration."
+  fi
+else
+  say "Installation complete. Restart OpenCode so it loads the updated configuration, including configured models."
+  say "If you use OpenCode's shared background service, restart it with: opencode service restart"
+  say "Pass --restart-service to run this automatically after installation."
+fi
