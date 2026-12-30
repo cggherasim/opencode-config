@@ -18,6 +18,13 @@ profile
 
 Built-in components and profiles are embedded into the binary with `go:embed`.
 Tests and maintainer tooling can pass an `os.DirFS` repository root instead.
+User assets from `$XDG_CONFIG_HOME/opencode-kit/` (or `--assets-dir`) layer over
+the embedded filesystem. Profile and component directories shadow lower layers
+as whole units, and `profiles` lists the union of profile directories.
+
+After profile resolution, repeatable `--overlay FILE` JSON/JSONC fragments are
+merged onto `opencode.json`. Overlays only change config; file overrides belong
+in profiles/components.
 
 ## Config merge semantics
 
@@ -63,8 +70,11 @@ $XDG_STATE_HOME/opencode-kit/state.json
 ```
 
 State records the active profile, output directory, package version, timestamps,
-and every symlink owned by `opencode-kit`. The format remains compatible with
-version 1 state written by earlier releases.
+and every symlink owned by `opencode-kit`. Optional `assetsDir` and `overlays`
+fields record a custom user assets root and absolute overlay file paths. The
+format remains compatible with version 1 state written by earlier releases;
+existing states without those fields resolve built-ins plus default user assets
+and no overlays.
 
 Supported root entries present in the resolved tree are symlinked into the
 OpenCode config directory (`$XDG_CONFIG_HOME/opencode` by default). Unsupported
@@ -90,7 +100,9 @@ the swap succeeds.
 
 After installation, links must point to the managed tree and the rendered
 `opencode.json` must parse. `status` and `doctor` re-check state, links, targets,
-and config parsing. `doctor` also verifies that the recorded profile exists in
-the binary and that the managed tree contents and modes match the current
-profile output. Optional schema validation uses the OpenCode JSON schema and
+and config parsing. `doctor` also verifies that the recorded profile exists in the embedded/user
+assets, that recorded overlays apply, and that the managed tree contents and
+modes match the current resolved output. `diff` compares the managed tree with a
+target profile resolution and `validate` checks arbitrary config files or
+rendered trees. Optional schema validation uses the OpenCode JSON schema and
 resolves external `$ref` schemas such as `models.dev`.

@@ -1,7 +1,8 @@
 # Security
 
 `opencode-kit` manages files in your OpenCode configuration directory. Treat
-profiles and components as trusted code.
+built-in, user-provided, and `--assets-dir` profiles/components, plus
+`--overlay` files, as trusted local configuration.
 
 ## Trust boundaries
 
