@@ -9,9 +9,11 @@ commands, and deployment rules remain in each application's own `AGENTS.md`.
 opencode/
 ├── AGENTS.md
 ├── opencode.json
-└── agents/
-    ├── code-reviewer.md
-    └── security-reviewer.md
+├── agents/
+│   ├── code-reviewer.md
+│   └── security-reviewer.md
+└── skills/
+    └── <skill-id>/SKILL.md
 ```
 
 ## Quick install
@@ -32,7 +34,8 @@ This will:
 
 - clone or update `cggherasim/opencode-config` under your user config directory;
 - create an `opencode/` directory under `$XDG_CONFIG_HOME` or `~/.config`;
-- symlink the shared `AGENTS.md`, `opencode.json`, and global review agents.
+- symlink the shared `AGENTS.md`, `opencode.json`, global review agents, and
+  OpenCode skill overrides.
 
 The script does not install OpenCode itself or manage provider credentials.
 
@@ -55,6 +58,11 @@ ln -sfn "$HOME/.config/opencode-config/opencode/agents/code-reviewer.md" \
   "$HOME/.config/opencode/agents/code-reviewer.md"
 ln -sfn "$HOME/.config/opencode-config/opencode/agents/security-reviewer.md" \
   "$HOME/.config/opencode/agents/security-reviewer.md"
+
+mkdir -p "$HOME/.config/opencode/skills"
+for skill in "$HOME/.config/opencode-config/opencode/skills"/*/; do
+  ln -sfn "${skill%/}" "$HOME/.config/opencode/skills/$(basename "$skill")"
+done
 ```
 
 If a destination already exists as a regular file or directory, back it up
@@ -88,6 +96,33 @@ the existing entry to a timestamped `*.bak.*` path next to the destination.
 `--uninstall` removes only symlinks that point at this repository's shared
 files. `--restart-service` runs `opencode service restart` after a successful
 install; active OpenCode clients may briefly disconnect.
+
+## Skills
+
+`opencode/skills/` contains OpenCode-adapted overrides for installed skills.
+`install.sh` links each skill directory into `~/.config/opencode/skills`, which
+OpenCode gives precedence over global compatibility locations such as
+`~/.agents/skills`. Keep unmodified third-party skills installed through
+`npx skills`; these repository overrides take precedence by skill ID.
+
+Each override is a snapshot of its upstream skill with a small local
+adaptation. `opencode/skills/manifest.json` records the upstream source and
+baseline file hashes, and `opencode/skills/README.md` records the local changes.
+
+After updating third-party skills with `npx skills update`, check whether an
+override needs to be refreshed:
+
+```bash
+python3 scripts/check-skill-drift.py
+```
+
+If drift is reported, merge the upstream change into the corresponding
+`opencode/skills/<id>/` directory, rerun the installer tests, then record the
+new baseline with:
+
+```bash
+python3 scripts/check-skill-drift.py --record
+```
 
 ## Branch
 

@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-30",
+  "skills": {
+    "brainstorming": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/brainstorming",
+      "localChanges": "OpenCode tiered workflow and subagent prompt; plain skill IDs.",
+      "snapshotFiles": {
+        "SKILL.md": "4a54a4858b99807f3155ed1614b2f116e35ea5c1b788e793f565dd837fd3891f",
+        "scripts/frame-template.html": "6a8a4e58bd6a44b904e2e3c57de774481d909204597e1498de53f1b2fecc4c4e",
+        "scripts/helper.js": "43c6d69954a46ec34a2a262bcc62a9a7e83e839c739f199cb72646d397c686e3",
+        "scripts/server.cjs": "2d2961ea8d11f56c5f4c3a1a68d22709efa5d7601a2246d8c880774e7e9e8412",
+        "scripts/start-server.sh": "a4e5ae84275bcaacd2f84345afeabe59cf7b00ba080e123da7cc1fb226f12847",
+        "scripts/stop-server.sh": "0b5ccbbd57f62d3ed88993f7940b5ee0e5c0fc9b21c550c623da4f6292e47daf",
+        "spec-document-reviewer-prompt.md": "95a0a195de9d984be2fffa95bab16fc8c563bc296a9cfc5e9c29cb3ece0d7457",
+        "visual-companion.md": "60cbad29b9dd7eaf08da020e301c498a72230b2e13c1813fa967a135ffcc1d71"
+      }
+    },
+    "dispatching-parallel-agents": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/dispatching-parallel-agents",
+      "localChanges": "OpenCode implementer examples; plain skill IDs.",
+      "snapshotFiles": {
+        "SKILL.md": "1968923066f3b707eb01d1992cdf4c42284c3855f70253b9cd5000ff45fca13c"
+      }
+    },
+    "executing-plans": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/executing-plans",
+      "localChanges": "OpenCode subagent guidance and tool-reference note; plain skill IDs.",
+      "snapshotFiles": {
+        "SKILL.md": "c4c3d8b628c51114cd165fb8246fe02744cd8be180032328391252e653028d9b"
+      }
+    },
+    "requesting-code-review": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/requesting-code-review",
+      "localChanges": "OpenCode code-reviewer dispatch guidance and template label.",
+      "snapshotFiles": {
+        "SKILL.md": "d71cc01ba56d2325cf8af5f7c11837819b63ecd57de0bfdb812f7f3ff7751df8",
+        "code-reviewer.md": "b2f2ec7596925fe52dac158fdfbca19b3a7d779d619c481e6706a6c0001662d3"
+      }
+    },
+    "session-handoff": {
+      "source": "softaworks/agent-toolkit",
+      "sourceUrl": "https://github.com/softaworks/agent-toolkit",
+      "upstreamPath": "skills/session-handoff",
+      "localChanges": "Shortened description; .opencode/handoffs paths in docs and scripts.",
+      "snapshotFiles": {
+        "README.md": "4206f6812752cef0990e1b5d2324fafc89bccd6ca10340fdec5a21d83ba03e87",
+        "SKILL.md": "8964e1b846170ac9cdbaa4c3c510e3493e08917620761cbb492c46d8d3567e64",
+        "evals/model-expectations.md": "13f79fdd42c30598a4cccae6cd497056e6a3f074d683edc286c82f3faa49ffb8",
+        "evals/results-opus-baseline.md": "8b6bd622bb37bcd8db466f3af16532135ae128fec06225cd5875f131825263bd",
+        "evals/setup_test_env.py": "84793ea6718c26ba7b40f13cf3bc16ee08a48748c072aa482f99968754e47692",
+        "evals/test-scenarios.md": "987a534f7477139bab2104508529b02589375b400ff9404b21f6b5966f481ef3",
+        "references/handoff-template.md": "35492711db3a903cf431fe221b82b2d79e3e18aa9d9900dfc3685ee202e3e0e9",
+        "references/resume-checklist.md": "bd64d36be5e68f361038ab7465b7f0c6bd47f4d3e43c925cc38a3868356f19e4",
+        "scripts/check_staleness.py": "4e27b05406918a5a2696adcef831867eebf37a851df3575a1c905a8a0f6c1db9",
+        "scripts/create_handoff.py": "566794a9bfbafc60a9f26fc95e061bfc6158fabfd1f31e4ad2025a1a37992217",
+        "scripts/list_handoffs.py": "69485ec8a25ba7795e590e96b84534d986086a769932342efb34e86a25de33f8",
+        "scripts/validate_handoff.py": "e63fed866fafb7a8055c51a19e5c576bce73bc0ec474c09c9be6962f596ba677"
+      }
+    },
+    "subagent-driven-development": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/subagent-driven-development",
+      "localChanges": "OpenCode implementer/code-reviewer agents; inline fallback; plain skill IDs.",
+      "snapshotFiles": {
+        "SKILL.md": "349a08ad8b59b19b86c13a7d2f34a1a38719bf88257004a863eefefa8d9f9e40",
+        "implementer-prompt.md": "946601616a6f76ab3f165ef98377390968f1ec124ecef87422bc3553404e0332",
+        "re-review-prompt.md": "e1d8e0e65e58ccde6dc920843da9148d23e65aeb0f8932bcc30be1341a703c4c",
+        "scripts/review-package": "fac3d4bd7f94369e8037b9ead2a8a502dca6ab333902b560b9455dbb3c450ebe",
+        "scripts/sdd-workspace": "95a09d9d3983ad1aafd093ca72b4587946dea885c6e302caa02a779a2f911c31",
+        "scripts/task-brief": "d6954ef7841c7da3d77373e6ff5118b3f2f2e998606fd95d33e6527851bce044",
+        "task-reviewer-prompt.md": "e3b4a1bfe7cd55ed0459e5ca9cdddb6ff086c345b99e9097036db6a18545729e"
+      }
+    },
+    "systematic-debugging": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/systematic-debugging",
+      "localChanges": "Plain skill IDs only.",
+      "snapshotFiles": {
+        "CREATION-LOG.md": "c24733a5b1821bd6bed1fc950261f0b9f4e90097e0bbb96459d8179713730789",
+        "SKILL.md": "808fc5717aa88ad65efff312b11c186294d3e6ee301afb584e2f86599b137787",
+        "condition-based-waiting-example.ts": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
+        "condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
+        "defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+        "find-polluter.sh": "dd7b8f13c4cc2a24b33ff87b18da9248f3e1c80a085c3316224f69ff0fa5c43c",
+        "root-cause-tracing.md": "6b0622269e098ca1399e123e553fd385f0b6412d88ef0e9c4f5a8ea9cf1cec7b",
+        "test-academic.md": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486",
+        "test-pressure-1.md": "0b6a915db0054577819834c79be9eb614e97bddba10d73768e1fbe91cfed048a",
+        "test-pressure-2.md": "b2030aeffba07050e8ad573ddf87486457c4a016a786bb326235bebd856f2016",
+        "test-pressure-3.md": "96b50a52e2c7989c9cf20fb752c47c1e9a3a70dc362f8f7989f8f5b64dac7708"
+      }
+    },
+    "test-driven-development": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/test-driven-development",
+      "localChanges": "Plain skill IDs only.",
+      "snapshotFiles": {
+        "SKILL.md": "bf1b8216e523851a411e91d429a7c1c2a173e79d88957bc78e348218d50edd54",
+        "writing-good-tests.md": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"
+      }
+    },
+    "using-git-worktrees": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/using-git-worktrees",
+      "localChanges": "OpenCode native worktree tool guidance.",
+      "snapshotFiles": {
+        "SKILL.md": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd"
+      }
+    },
+    "using-superpowers": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/using-superpowers",
+      "localChanges": "OpenCode platform reference, softened trigger, plain skill IDs.",
+      "snapshotFiles": {
+        "SKILL.md": "55379fe7c1c473a02c61961c822996bff30e1320d6921d9062509bc508482c05",
+        "references/antigravity-tools.md": "4880f6de3da4e32f9659ebe7a72b9e0ebfff04e028c2ed96173f86d0387a04c0",
+        "references/codex-tools.md": "d3f113a8ebbd748e8ba847b09b57b7685442775ca4ee194d693ce3663f8fac68",
+        "references/gemini-tools.md": "62b9157bcb0ee3c6784e3d0da0798ddfa5872f9e0c34bea48f3079dabea71965",
+        "references/pi-tools.md": "703dbc83d23ecab9c6f388460c38abc482e9dee2fe6772a8c7a255152ad3a4d5"
+      }
+    },
+    "writing-plans": {
+      "source": "obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "upstreamPath": "skills/writing-plans",
+      "localChanges": "Plain skill IDs; OpenCode explore reviewer template.",
+      "snapshotFiles": {
+        "SKILL.md": "72190c88b2b5a67a96b91d66aa72b9161913e10e8769da3f28a226f4cc7b99d0",
+        "plan-document-reviewer-prompt.md": "aa728b96aad603c8be28875a4305637f6c984aa81ffcadcb13e743202fa2a0c7"
+      }
+    }
+  }
+}
