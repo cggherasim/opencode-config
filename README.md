@@ -3,33 +3,75 @@
 Composable profiles, reusable components, and managed configuration for
 [OpenCode](https://opencode.ai/).
 
-`opencode-kit` resolves a profile into a complete OpenCode configuration tree,
-stores it in a managed directory, and symlinks the supported entries into your
-global OpenCode config. Switch profiles safely, inspect what will happen before
-installing, and check that links and configuration stay healthy.
+`opencode-kit` is a standalone Go CLI. It resolves a profile into a complete
+OpenCode configuration tree, stores it in a managed directory, and symlinks the
+supported entries into your global OpenCode config. Switch profiles safely,
+inspect what will happen before installing, and check that links and
+configuration stay healthy.
 
-[![npm version](https://img.shields.io/npm/v/opencode-kit.svg)](https://www.npmjs.com/package/opencode-kit)
 [![CI](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+
+## Install
+
+### Homebrew (macOS and Linux)
+
+```bash
+brew install cggherasim/tap/opencode-kit
+```
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add cggherasim https://github.com/cggherasim/scoop-bucket
+scoop install opencode-kit
+```
+
+### Bootstrap script
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh
+```
+
+Options:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version v0.1.0 --dir ~/.local/bin
+```
+
+### Go
+
+```bash
+go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@latest
+```
+
+### Direct downloads
+
+GitHub Releases contain binaries and packages for:
+
+- Linux: amd64, arm64 (`.tar.gz`, `.deb`, `.rpm`, `.apk`)
+- macOS: amd64, arm64 (`.tar.gz`)
+- Windows: amd64 (`.zip`)
+
+Every archive is covered by `checksums.txt`.
 
 ## Quick start
 
-Requires Node.js 22 or newer.
-
 ```bash
 # Preview the default profile without changing files
-npx opencode-kit install default --dry-run
+opencode-kit install default --dry-run
 
 # Install the secure starter profile
-npx opencode-kit install default
+opencode-kit install default
 
 # Switch to the maintainer profile
-npx opencode-kit install personal --dry-run
-npx opencode-kit install personal
+opencode-kit install personal --dry-run
+opencode-kit install personal
 
 # Check the installation
-npx opencode-kit status
-npx opencode-kit doctor
+opencode-kit status
+opencode-kit doctor
 ```
 
 After installing, restart OpenCode so it loads the updated configuration. If
@@ -111,7 +153,7 @@ opencode-kit status [--json] [--config-dir DIR]
 opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR]
 opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR]
 opencode-kit uninstall [--dry-run] [--config-dir DIR]
-opencode-kit drift [--record] [--quiet] [--upstream-dir DIR]
+opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR]
 ```
 
 ### `install`
@@ -173,7 +215,7 @@ opencode-kit doctor --json
 ```
 
 `opencode-kit refresh` re-renders and relinks the active profile after upgrading
-the CLI package.
+the CLI.
 
 ## Skill overrides and drift
 
@@ -185,9 +227,10 @@ components/skills-overrides/files/skills/
 
 Their provenance and upstream baseline hashes are recorded in
 `components/skills-overrides/manifest.json` and documented in
-`components/skills-overrides/README.md`.
+`components/skills-overrides/README.md`. Executable bits on override files are
+inferred from the `#!` shebang so embedded assets preserve script permissions.
 
-Maintainers can check for upstream drift:
+Maintainers can check for upstream drift from the repository checkout:
 
 ```bash
 opencode-kit drift
@@ -196,7 +239,7 @@ opencode-kit drift --record
 
 `drift` compares installed upstream copies in `~/.agents/skills` against the
 recorded snapshot and exits non-zero when files were added, removed, or changed.
-After updating an override, run `drift --record` to refresh the baseline.
+Use `--assets-dir` when running outside the repository root.
 
 ## Documentation
 
@@ -209,15 +252,19 @@ After updating an override, run `drift --record` to refresh the baseline.
 
 ## Development
 
+Requires Go 1.26 or newer.
+
 ```bash
-npm ci
-npm run typecheck
-npm test
-npm run check:drift
+gofmt -w .
+go vet ./...
+go test ./...
+go build ./...
+goreleaser check
+goreleaser release --snapshot --clean --skip=publish
 ```
 
-`npm test` builds the TypeScript sources and runs unit and integration tests
-against temporary XDG directories.
+Tests use temporary XDG directories and do not touch your real OpenCode
+configuration.
 
 ## License
 

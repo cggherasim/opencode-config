@@ -2,34 +2,39 @@
 
 ## Development setup
 
-Requires Node.js 22 or newer.
+Requires Go 1.26 or newer.
 
 ```bash
-npm ci
-npm run typecheck
-npm test
+gofmt -w .
+go vet ./...
+go test ./...
+go build ./...
+goreleaser check
+goreleaser release --snapshot --clean --skip=publish
 ```
 
-`npm test` builds `src/` to `dist/` and runs the test suite with Node's test
-runner. Tests use temporary XDG directories and do not touch your real OpenCode
+Tests use temporary XDG directories and do not touch your real OpenCode
 configuration.
 
 ## Adding or changing components
 
 1. Add or update files under `components/<id>/`.
 2. Keep `component.json` `name` aligned with the directory name.
-3. Use config fragments for JSON/JSONC changes and `files/` for file overlays.
-4. Add or update tests in `tests/` when behaviour or shipped content changes.
-5. Run `npm run typecheck && npm test`.
+3. Use config fragments (`config.json` or `config.jsonc`) for configuration
+   changes and `files/` for file overlays.
+4. Scripts with a `#!` shebang are installed executable; other files are `0644`.
+5. Add or update tests under `internal/...` when behaviour or shipped content
+   changes.
+6. Run `gofmt -w .`, `go vet ./...`, and `go test ./...`.
 
 ## Updating skill overrides
 
 Overrides live in `components/skills-overrides/files/skills/`. After running
-`npx skills update` to refresh upstream copies in `~/.agents/skills`:
+`npx skills update` to refresh upstream copies in `~/.agents/skills`, run from
+the repository checkout:
 
 ```bash
-npm run build
-node dist/cli.js drift
+go run ./cmd/opencode-kit drift
 ```
 
 If drift is reported, merge the upstream changes into the override directory,
@@ -37,19 +42,41 @@ update `components/skills-overrides/README.md` if local changes changed, run the
 tests, then record the new baseline:
 
 ```bash
-node dist/cli.js drift --record
+go run ./cmd/opencode-kit drift --record
 ```
 
 Do not edit `snapshotFiles` in the manifest by hand.
 
 ## Releases
 
-- Update the version in `package.json` and `package-lock.json`.
-- Commit the change and push a matching `vX.Y.Z` tag.
-- The release workflow runs typecheck and tests, publishes to npm with
-  provenance, and creates a GitHub release.
+Releases are built and published by GoReleaser from `v*` tags.
 
-Publishing and tagging are maintainer actions and require repository secrets.
+Before the first release:
+
+1. Create `cggherasim/homebrew-tap` with a `Casks/` directory.
+2. Create `cggherasim/scoop-bucket`.
+3. Add repository secrets:
+   - `HOMEBREW_TAP_TOKEN` with write access to `homebrew-tap`
+   - `SCOOP_BUCKET_TOKEN` with write access to `scoop-bucket`
+4. Update the default `Version` in `assets.go` and commit it.
+5. Tag and push:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow:
+
+- verifies the tag matches `opencode-kit --version`
+- runs `go test -race ./...`
+- builds cross-platform archives and `.deb`/`.rpm`/`.apk` packages
+- generates checksums
+- publishes a GitHub Release
+- updates the Homebrew tap cask and Scoop manifest
+
+Publishing to additional channels such as Winget, AUR, or Chocolatey is a
+manual follow-up and requires the relevant external submission process.
 
 ## Pull requests
 
@@ -60,4 +87,4 @@ Keep changes focused and describe:
 - any compatibility, security, or cost implications.
 
 Never include credentials, tokens, cookies, private URLs, or personal data in
-issues, pull requests, tests, or fixtures.
+issues, pull requests, tests, fixtures, or release configuration.
