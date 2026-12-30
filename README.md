@@ -106,8 +106,10 @@ take precedence by skill ID. If `~/.config/opencode/skills` already exists,
 `--force` backs it up before replacing it with the symlink.
 
 Each override is a snapshot of its upstream skill with a small local
-adaptation. `opencode/skills/manifest.json` records the upstream source and
-baseline file hashes, and `opencode/skills/README.md` records the local changes.
+adaptation. `opencode/skill-overrides/manifest.json` records the upstream source
+and baseline file hashes, and `opencode/skill-overrides/README.md` records the
+local changes. Keeping documentation and manifests outside `opencode/skills/`
+prevents OpenCode from treating them as flat root-level skills.
 
 After updating third-party skills with `npx skills update`, check whether an
 override needs to be refreshed:
