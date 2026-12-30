@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST_PATH = ROOT / "opencode" / "skills" / "manifest.json"
+MANIFEST_PATH = ROOT / "opencode" / "skill-overrides" / "manifest.json"
 OVERRIDES_DIR = ROOT / "opencode" / "skills"
 DEFAULT_UPSTREAM_DIR = Path.home() / ".agents" / "skills"
 IGNORED_NAMES = {"__pycache__", ".DS_Store"}

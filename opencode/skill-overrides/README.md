@@ -28,6 +28,9 @@ Captured: 2026-12-30
 3. If drift is reported, merge the upstream change into the matching
    `opencode/skills/<id>/` directory and rerun the installer tests.
 4. Run `python3 scripts/check-skill-drift.py --record` to update
-   `manifest.json` with the new upstream baseline hashes.
+   `opencode/skill-overrides/manifest.json` with the new upstream baseline
+   hashes.
 
-Do not edit `snapshotFiles` in `manifest.json` by hand.
+Do not edit `snapshotFiles` in `manifest.json` by hand. Keep documentation and
+manifests outside `opencode/skills/` so OpenCode does not treat them as
+flat root-level skills.
