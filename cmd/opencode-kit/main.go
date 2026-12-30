@@ -11,7 +11,7 @@ import (
 func main() {
 	code := cli.Run(os.Args[1:], cli.Options{
 		Assets:  opencodekit.Assets,
-		Version: opencodekit.Version,
+		Version: opencodekit.EffectiveVersion(),
 		Env:     install.EnvFromOS(),
 		Stdout:  os.Stdout,
 		Stderr:  os.Stderr,
