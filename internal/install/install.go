@@ -428,6 +428,17 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 				messages = append(messages, message)
 			}
 		}
+		if previous != nil {
+			contentMatches := false
+			if previous.OutputDir == outputDir {
+				if match, _, err := managedTreeMatches(resolved, outputDir); err == nil && match {
+					contentMatches = true
+				}
+			}
+			if !contentMatches {
+				messages = append(messages, fmt.Sprintf("Would update managed tree for profile %q.", resolved.Profile))
+			}
+		}
 		if len(messages) == 0 {
 			messages = append(messages, fmt.Sprintf("Profile %q is already installed and up to date.", resolved.Profile))
 		}
@@ -914,8 +925,54 @@ func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
 
 type UninstallOptions struct {
 	DryRun    bool
+	Purge     bool
 	ConfigDir string
 	Env       Env
+}
+
+func removeManagedData(paths Paths, dryRun bool) ([]string, error) {
+	var messages []string
+	profilesInfo, err := lstat(paths.ProfilesDir)
+	if err != nil {
+		return nil, err
+	}
+	if profilesInfo != nil {
+		if dryRun {
+			messages = append(messages, fmt.Sprintf("Would remove managed profile data: %s", paths.ProfilesDir))
+		} else {
+			if err := os.RemoveAll(paths.ProfilesDir); err != nil {
+				return nil, err
+			}
+			messages = append(messages, fmt.Sprintf("Removed managed profile data %s", paths.ProfilesDir))
+		}
+	}
+	entries, err := os.ReadDir(paths.DataDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return messages, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	remaining := len(entries)
+	if dryRun && profilesInfo != nil {
+		for _, entry := range entries {
+			if entry.Name() == filepath.Base(paths.ProfilesDir) {
+				remaining--
+				break
+			}
+		}
+	}
+	if remaining == 0 {
+		if dryRun {
+			messages = append(messages, fmt.Sprintf("Would remove managed data directory: %s", paths.DataDir))
+		} else {
+			if err := os.Remove(paths.DataDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+			messages = append(messages, fmt.Sprintf("Removed managed data directory %s", paths.DataDir))
+		}
+	}
+	return messages, nil
 }
 
 func UninstallProfile(options UninstallOptions) ([]string, int, error) {
@@ -928,7 +985,15 @@ func UninstallProfile(options UninstallOptions) ([]string, int, error) {
 		return nil, 0, err
 	}
 	if state == nil {
-		return []string{"opencode-kit is not installed."}, 0, nil
+		messages := []string{"opencode-kit is not installed."}
+		if options.Purge {
+			purgeMessages, err := removeManagedData(paths, options.DryRun)
+			if err != nil {
+				return nil, 0, err
+			}
+			messages = append(messages, purgeMessages...)
+		}
+		return messages, 0, nil
 	}
 	var messages []string
 	removed := 0
@@ -963,12 +1028,23 @@ func UninstallProfile(options UninstallOptions) ([]string, int, error) {
 		removed++
 	}
 	if options.DryRun {
-		messages = append(messages, "Would remove state file and leave managed profile data in place.")
+		if options.Purge {
+			messages = append(messages, "Would remove state file.")
+		} else {
+			messages = append(messages, "Would remove state file and leave managed profile data in place.")
+		}
 	} else {
 		if err := os.Remove(paths.StateFile); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, 0, err
 		}
 		messages = append(messages, fmt.Sprintf("Removed state file %s", paths.StateFile))
+	}
+	if options.Purge {
+		purgeMessages, err := removeManagedData(paths, options.DryRun)
+		if err != nil {
+			return nil, 0, err
+		}
+		messages = append(messages, purgeMessages...)
 	}
 	return messages, removed, nil
 }

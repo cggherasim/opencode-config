@@ -689,3 +689,106 @@ func TestDiffProfile(t *testing.T) {
 		t.Fatalf("expected overlay config diff: %#v %v", overlaid, err)
 	}
 }
+
+func TestRepairProfile(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	healthy, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	if err != nil || !healthy.Doctor.OK || healthy.Repaired || len(healthy.Messages) != 0 {
+		t.Fatalf("unexpected healthy repair: %#v %v", healthy, err)
+	}
+
+	agentsLink := filepath.Join(paths.ConfigDir, "AGENTS.md")
+	if err := os.Remove(agentsLink); err != nil {
+		t.Fatal(err)
+	}
+	dryRun, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), DryRun: true, Version: "0.3.0"})
+	if err != nil || !dryRun.DryRun || dryRun.Repaired || len(dryRun.Messages) == 0 || dryRun.Doctor.OK {
+		t.Fatalf("unexpected dry-run repair: %#v %v", dryRun, err)
+	}
+	if _, err := os.Lstat(agentsLink); !os.IsNotExist(err) {
+		t.Fatal("dry-run repair changed filesystem")
+	}
+
+	repaired, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	if err != nil || !repaired.Repaired || !repaired.Doctor.OK {
+		t.Fatalf("unexpected repair result: %#v %v", repaired, err)
+	}
+	if _, err := os.Lstat(agentsLink); err != nil {
+		t.Fatalf("repair did not restore link: %v", err)
+	}
+
+	managedFile := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	if err := os.WriteFile(managedFile, []byte("corrupted\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repaired, err = RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	if err != nil || !repaired.Repaired || !repaired.Doctor.OK {
+		t.Fatalf("unexpected content repair result: %#v %v", repaired, err)
+	}
+	data, err := os.ReadFile(managedFile)
+	if err != nil || string(data) == "corrupted\n" {
+		t.Fatalf("managed content was not repaired: %q %v", data, err)
+	}
+
+	schema := loadedSchemaForTest(map[string]any{"type": "object", "required": []any{"definitelyMissing"}})
+	schemaRepair, err := RepairProfile(RepairOptions{
+		Env: env, Assets: testAssets(t), Schema: schema, SchemaLabel: "fixture", Version: "0.3.0",
+	})
+	if err != nil || schemaRepair.Doctor.OK || schemaRepair.Repaired {
+		t.Fatalf("schema-only failure should not be marked repaired: %#v %v", schemaRepair, err)
+	}
+
+	if err := os.Remove(agentsLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(agentsLink, []byte("user file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err == nil {
+		t.Fatal("repair should refuse to overwrite a non-owned file")
+	}
+	data, err = os.ReadFile(agentsLink)
+	if err != nil || string(data) != "user file" {
+		t.Fatalf("repair modified non-owned file: %q %v", data, err)
+	}
+}
+
+func TestUninstallPurge(t *testing.T) {
+	root, env, paths := setup(t)
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	userAssets := filepath.Join(root, "config", "opencode-kit")
+	writeInstallTestFile(t, userAssets, "profiles/custom/profile.json", `{"name":"custom"}`)
+
+	dryMessages, _, err := UninstallProfile(UninstallOptions{Env: env, Purge: true, DryRun: true})
+	if err != nil || !strings.Contains(strings.Join(dryMessages, "\n"), "Would remove managed profile data") {
+		t.Fatalf("unexpected purge dry-run: %v %v", dryMessages, err)
+	}
+	if _, err := os.Stat(paths.ProfilesDir); err != nil {
+		t.Fatal("purge dry-run removed managed data")
+	}
+	if _, err := os.Stat(paths.StateFile); err != nil {
+		t.Fatal("purge dry-run removed state")
+	}
+
+	messages, _, err := UninstallProfile(UninstallOptions{Env: env, Purge: true})
+	if err != nil || !strings.Contains(strings.Join(messages, "\n"), "Removed managed profile data") {
+		t.Fatalf("unexpected purge: %v %v", messages, err)
+	}
+	if _, err := os.Stat(paths.ProfilesDir); !os.IsNotExist(err) {
+		t.Fatalf("profiles data still exists: %v", err)
+	}
+	if _, err := os.Stat(paths.DataDir); !os.IsNotExist(err) {
+		t.Fatalf("managed data directory still exists: %v", err)
+	}
+	if _, err := os.Stat(paths.StateFile); !os.IsNotExist(err) {
+		t.Fatalf("state file still exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(userAssets, "profiles", "custom", "profile.json")); err != nil {
+		t.Fatalf("purge removed user assets: %v", err)
+	}
+}

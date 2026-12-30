@@ -233,16 +233,17 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 	assets := os.DirFS(repoRoot(t))
 
 	helpCases := map[string]string{
-		"install":   "--force",
-		"profiles":  "--json",
-		"build":     "--out",
-		"status":    "--config-dir",
-		"refresh":   "--restart-service",
-		"doctor":    "--schema-file",
-		"diff":      "--exit-code",
-		"validate":  "--schema-file",
-		"uninstall": "--dry-run",
-		"drift":     "--upstream-dir",
+		"install":    "--force",
+		"profiles":   "--json",
+		"build":      "--out",
+		"status":     "--config-dir",
+		"refresh":    "--restart-service",
+		"doctor":     "--schema-file",
+		"diff":       "--exit-code",
+		"validate":   "--schema-file",
+		"uninstall":  "--purge",
+		"drift":      "--upstream-dir",
+		"completion": "powershell",
 	}
 	for command, expectedFlag := range helpCases {
 		code, out, stderr := runCLI(t, []string{command, "--help"}, env, assets)
@@ -356,5 +357,96 @@ func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
 	}
 	if code, _, _ := runCLI(t, []string{"validate"}, env, assets); code == 0 {
 		t.Fatal("validate without path should fail")
+	}
+}
+
+func TestDoctorFixAndUninstallPurgeCLI(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	if code, out, stderr := runCLI(t, []string{"install", "default"}, env, assets); code != 0 {
+		t.Fatalf("install failed: %d %s %s", code, out, stderr)
+	}
+	agentsLink := filepath.Join(root, "config", "opencode", "AGENTS.md")
+	if err := os.Remove(agentsLink); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr := runCLI(t, []string{"doctor", "--fix", "--dry-run"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Would link") {
+		t.Fatalf("unexpected fix dry-run: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Lstat(agentsLink); !os.IsNotExist(err) {
+		t.Fatal("fix dry-run changed filesystem")
+	}
+	if code, _, stderr := runCLI(t, []string{"doctor", "--dry-run"}, env, assets); code == 0 || !strings.Contains(stderr, "requires --fix") {
+		t.Fatalf("doctor dry-run without fix should fail: %d %q", code, stderr)
+	}
+
+	code, out, stderr = runCLI(t, []string{"doctor", "--fix", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("doctor fix failed: %d %s %s", code, out, stderr)
+	}
+	var repairResult struct {
+		Repaired bool `json:"repaired"`
+		DryRun   bool `json:"dryRun"`
+		Doctor   struct {
+			OK bool `json:"ok"`
+		} `json:"doctor"`
+	}
+	if err := json.Unmarshal([]byte(out), &repairResult); err != nil {
+		t.Fatal(err)
+	}
+	if !repairResult.Repaired || repairResult.DryRun || !repairResult.Doctor.OK {
+		t.Fatalf("unexpected repair result: %s", out)
+	}
+	if _, err := os.Lstat(agentsLink); err != nil {
+		t.Fatalf("fix did not restore link: %v", err)
+	}
+
+	dataDir := filepath.Join(root, "data", "opencode-kit")
+	code, out, stderr = runCLI(t, []string{"uninstall", "--purge", "--dry-run"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Would remove managed profile data") {
+		t.Fatalf("unexpected purge dry-run: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(dataDir); err != nil {
+		t.Fatal("purge dry-run removed managed data")
+	}
+	code, out, stderr = runCLI(t, []string{"uninstall", "--purge"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Removed managed profile data") {
+		t.Fatalf("unexpected purge: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
+		t.Fatalf("managed data still exists: %v", err)
+	}
+}
+
+func TestCompletionCLI(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	cases := map[string][]string{
+		"bash":       {"complete -F _opencode_kit opencode-kit", "--fix", "--purge", "completion"},
+		"zsh":        {"#compdef opencode-kit", "_opencode_kit", "--fix", "completion"},
+		"fish":       {"complete -c opencode-kit", "-l fix", "-l purge", "completion"},
+		"powershell": {"Register-ArgumentCompleter", "'doctor'", "'--fix'", "'--purge'", "'completion'"},
+	}
+	for shell, expected := range cases {
+		code, out, stderr := runCLI(t, []string{"completion", shell}, env, assets)
+		if code != 0 {
+			t.Fatalf("completion %s failed: %d %s", shell, code, stderr)
+		}
+		for _, fragment := range expected {
+			if !strings.Contains(out, fragment) {
+				t.Fatalf("completion %s missing %q:\n%s", shell, fragment, out)
+			}
+		}
+	}
+	if code, _, stderr := runCLI(t, []string{"completion", "tcsh"}, env, assets); code == 0 || !strings.Contains(stderr, "unsupported shell") {
+		t.Fatalf("unsupported shell was not rejected: %d %q", code, stderr)
+	}
+	if code, _, _ := runCLI(t, []string{"completion"}, env, assets); code == 0 {
+		t.Fatal("completion without shell should fail")
+	}
+	if code, _, _ := runCLI(t, []string{"completion", "bash", "zsh"}, env, assets); code == 0 {
+		t.Fatal("completion with extra args should fail")
 	}
 }
