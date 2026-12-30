@@ -123,6 +123,21 @@ release:
 
     {{ if .IsPrerelease }}**Prerelease:** This build is intended for early testing. Use direct downloads or install the exact tag with `go install`; stable package-manager channels remain on the latest stable release.{{ else }}Stable release of the standalone Go CLI.{{ end }}
   footer: |
+    {{ if .IsPrerelease -}}
+    ## Install prerelease
+
+    Download the archives and packages attached to this release, or install the exact tag:
+
+    ```bash
+    go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@{{ .Tag }}
+    ```
+
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version {{ .Tag }}
+    ```
+
+    Stable Homebrew and Scoop channels remain on the latest stable release.
+    {{ else -}}
     ## Install
 
     ```bash
@@ -141,6 +156,6 @@ release:
     ```bash
     go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@{{ .Tag }}
     ```
-
+    {{ end -}}
     Direct download archives and Linux packages are covered by `checksums.txt`.
     See the README for platform support and usage.
