@@ -69,7 +69,8 @@ Optional command files:
 1. Create `components/<id>/component.json`.
 2. Add `config.json` or `config.jsonc` if the component contributes config.
 3. Add `files/` if it contributes files. Only allowed root entries are
-   permitted.
+   permitted. Files beginning with `#!` are installed executable; other files
+   use `0644`.
 4. Reference it from a profile in `profiles/*/profile.json`.
 5. Add tests if you change resolver behaviour or ship new file content.
 

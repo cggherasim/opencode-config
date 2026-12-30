@@ -1,0 +1,166 @@
+#!/usr/bin/env sh
+# Bootstrap installer for opencode-kit release binaries.
+set -eu
+
+REPO="cggherasim/opencode-kit"
+RELEASES_BASE="${OPENCODE_KIT_RELEASE_BASE_URL:-https://github.com/${REPO}/releases}"
+VERSION=""
+DEST_DIR="${HOME}/.local/bin"
+DRY_RUN="false"
+
+usage() {
+  cat <<'EOF'
+opencode-kit binary installer
+
+Usage:
+  install.sh [options]
+
+Options:
+  --version TAG    Install a specific release tag (for example v0.1.0)
+  --dir DIR        Install directory (default: ~/.local/bin)
+  --dry-run        Show planned actions without changing files
+  --help, -h       Show this help
+
+Environment:
+  OPENCODE_KIT_INSTALL_DIR        Alternative default install directory
+  OPENCODE_KIT_RELEASE_BASE_URL   Release base URL (default: GitHub releases)
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+if [ -n "${OPENCODE_KIT_INSTALL_DIR:-}" ]; then
+  DEST_DIR="${OPENCODE_KIT_INSTALL_DIR}"
+fi
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --version)
+      shift
+      [ "$#" -gt 0 ] || die "--version requires a tag"
+      VERSION="$1"
+      ;;
+    --version=*)
+      VERSION="${1#--version=}"
+      ;;
+    --dir)
+      shift
+      [ "$#" -gt 0 ] || die "--dir requires a directory"
+      DEST_DIR="$1"
+      ;;
+    --dir=*)
+      DEST_DIR="${1#--dir=}"
+      ;;
+    --dry-run)
+      DRY_RUN="true"
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown option: $1"
+      ;;
+  esac
+  shift
+done
+
+[ -n "$DEST_DIR" ] || die "install directory is empty"
+
+case "$(uname -s)" in
+  Linux) os="linux" ;;
+  Darwin) os="darwin" ;;
+  *) die "unsupported operating system: $(uname -s)" ;;
+esac
+
+case "$(uname -m)" in
+  x86_64|amd64) arch="amd64" ;;
+  arm64|aarch64) arch="arm64" ;;
+  *) die "unsupported architecture: $(uname -m)" ;;
+esac
+
+if [ -z "$VERSION" ]; then
+  if ! VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${RELEASES_BASE}/latest" 2>/dev/null)"; then
+    die "could not determine the latest release tag"
+  fi
+  VERSION="${VERSION##*/}"
+  [ -n "$VERSION" ] && [ "$VERSION" != "latest" ] || die "could not determine the latest release tag"
+fi
+
+case "$VERSION" in
+  v*) ;;
+  *) VERSION="v${VERSION}" ;;
+esac
+VERSION_NO_V="${VERSION#v}"
+
+archive="opencode-kit_${VERSION_NO_V}_${os}_${arch}.tar.gz"
+base_url="${RELEASES_BASE}/download/${VERSION}"
+archive_url="${base_url}/${archive}"
+checksums_url="${base_url}/checksums.txt"
+
+say "opencode-kit installer"
+say "Version: ${VERSION}"
+say "Platform: ${os}/${arch}"
+say "Archive: ${archive_url}"
+say "Destination: ${DEST_DIR}/opencode-kit"
+
+if [ "$DRY_RUN" = "true" ]; then
+  say "Dry run complete; no changes were made."
+  exit 0
+fi
+
+command -v tar >/dev/null 2>&1 || die "tar is required"
+if command -v curl >/dev/null 2>&1; then
+  downloader="curl"
+elif command -v wget >/dev/null 2>&1; then
+  downloader="wget"
+else
+  die "curl or wget is required"
+fi
+
+tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/opencode-kit-install.XXXXXX")"
+cleanup() { rm -rf "$tmp_dir"; }
+trap cleanup EXIT HUP INT TERM
+
+fetch() {
+  if [ "$downloader" = "curl" ]; then
+    curl -fsSL "$1" -o "$2"
+  else
+    wget -qO "$2" "$1"
+  fi
+}
+
+say "Downloading checksums..."
+fetch "$checksums_url" "${tmp_dir}/checksums.txt"
+
+expected="$(awk -v name="$archive" '$2 == name || $2 == "*"name { print $1; exit }' "${tmp_dir}/checksums.txt")"
+[ -n "$expected" ] || die "checksum for ${archive} not found in checksums.txt"
+
+say "Downloading ${archive}..."
+fetch "$archive_url" "${tmp_dir}/${archive}"
+
+if command -v sha256sum >/dev/null 2>&1; then
+  actual="$(sha256sum "${tmp_dir}/${archive}" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  actual="$(shasum -a 256 "${tmp_dir}/${archive}" | awk '{print $1}')"
+else
+  die "sha256sum or shasum is required to verify the download"
+fi
+
+[ "$actual" = "$expected" ] || die "checksum verification failed for ${archive}"
+
+mkdir -p "${tmp_dir}/extract"
+tar -xzf "${tmp_dir}/${archive}" -C "${tmp_dir}/extract"
+binary_path="$(find "${tmp_dir}/extract" -type f -name opencode-kit | head -n 1)"
+[ -n "$binary_path" ] || die "opencode-kit binary not found in archive"
+
+mkdir -p "$DEST_DIR"
+install -m 0755 "$binary_path" "${DEST_DIR}/opencode-kit"
+
+say "Installed ${DEST_DIR}/opencode-kit"
+case ":${PATH}:" in
+  *":${DEST_DIR}:"*) ;;
+  *) say "Note: ${DEST_DIR} is not on PATH. Add it to PATH to run opencode-kit directly." ;;
+esac
+"${DEST_DIR}/opencode-kit" --version

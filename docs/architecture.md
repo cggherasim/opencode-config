@@ -1,7 +1,7 @@
 # Architecture
 
-`opencode-kit` turns a profile into a complete OpenCode configuration tree and
-keeps the symlinks into `~/.config/opencode` healthy.
+`opencode-kit` is a Go CLI that turns a profile into a complete OpenCode
+configuration tree and keeps the symlinks into `~/.config/opencode` healthy.
 
 ## Resolution pipeline
 
@@ -16,6 +16,9 @@ profile
   -> write state and validate
 ```
 
+Built-in components and profiles are embedded into the binary with `go:embed`.
+Tests and maintainer tooling can pass an `os.DirFS` repository root instead.
+
 ## Config merge semantics
 
 Config fragments are JSON or JSONC objects (`config.json` or `config.jsonc`):
@@ -25,13 +28,17 @@ Config fragments are JSON or JSONC objects (`config.json` or `config.jsonc`):
 - `null` deletes a key;
 - primitives replace the previous value.
 
-The rendered `opencode.json` is plain JSON with stable two-space formatting.
+JSONC parsing uses `tailscale/hujson`; numbers are retained as `json.Number`.
+The rendered `opencode.json` is plain JSON with stable two-space formatting and
+sorted object keys.
 
 ## File overlays
 
 Each component or profile may contain a `files/` directory. Files are copied
 into the resolved tree relative to `files/`. Later components/profiles override
 earlier files at the same path. Symlinks inside `files/` are rejected.
+Executable mode is preserved by convention: files starting with `#!` are
+installed `0755`, all other files are `0644`.
 
 Only these top-level entries are allowed in the resolved tree:
 
@@ -56,7 +63,8 @@ $XDG_STATE_HOME/opencode-kit/state.json
 ```
 
 State records the active profile, output directory, package version, timestamps,
-and every symlink owned by `opencode-kit`.
+and every symlink owned by `opencode-kit`. The format remains compatible with
+version 1 state written by earlier releases.
 
 Supported root entries present in the resolved tree are symlinked into the
 OpenCode config directory (`$XDG_CONFIG_HOME/opencode` by default). Unsupported
@@ -82,4 +90,5 @@ the swap succeeds.
 
 After installation, links must point to the managed tree and the rendered
 `opencode.json` must parse. `status` and `doctor` re-check state, links, targets,
-and config parsing; optional schema validation uses the OpenCode JSON schema.
+and config parsing; optional schema validation uses the OpenCode JSON schema and
+resolves external `$ref` schemas such as `models.dev`.

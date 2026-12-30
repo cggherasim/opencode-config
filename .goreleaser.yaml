@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: opencode-kit
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: opencode-kit
+    main: ./cmd/opencode-kit
+    binary: opencode-kit
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/cggherasim/opencode-kit.Version={{ .Version }}
+
+archives:
+  - id: opencode-kit
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+nfpms:
+  - id: opencode-kit
+    package_name: opencode-kit
+    vendor: cggherasim
+    homepage: https://github.com/cggherasim/opencode-kit
+    maintainer: cggherasim
+    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    license: MIT
+    formats:
+      - deb
+      - rpm
+      - apk
+    bindir: /usr/bin
+    contents:
+      - src: ./LICENSE
+        dst: /usr/share/doc/opencode-kit/LICENSE
+      - src: ./README.md
+        dst: /usr/share/doc/opencode-kit/README.md
+      - src: ./THIRD_PARTY_NOTICES.md
+        dst: /usr/share/doc/opencode-kit/THIRD_PARTY_NOTICES.md
+
+homebrew_casks:
+  - name: opencode-kit
+    binaries:
+      - opencode-kit
+    homepage: https://github.com/cggherasim/opencode-kit
+    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    caveats: |
+      Run `opencode-kit install default --dry-run` to preview the managed configuration.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/opencode-kit"]
+          end
+    repository:
+      owner: cggherasim
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+
+scoops:
+  - name: opencode-kit
+    homepage: https://github.com/cggherasim/opencode-kit
+    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    license: MIT
+    repository:
+      owner: cggherasim
+      name: scoop-bucket
+      token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
+
+release:
+  github:
+    owner: cggherasim
+    name: opencode-kit

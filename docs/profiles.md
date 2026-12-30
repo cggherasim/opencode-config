@@ -65,7 +65,9 @@ Extends `default` and adds:
 - `workflow-commands` — commit/PR/simplify commands.
 
 The resolved `opencode.json` for this profile matches the maintainer's previous
-configuration; the `commands/` additions come from the optional components.
+configuration; the `commands/` additions come from the optional components. The
+Go renderer sorts object keys when writing `opencode.json`; the resulting
+configuration is semantically identical to the previous fixture.
 
 ## Creating a profile
 

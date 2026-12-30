@@ -1,6 +1,8 @@
 # CLI reference
 
-All commands accept `--help`. `--version` prints the package version.
+All commands accept `--help`. `--version` prints the release tag version for
+release builds, the Go module version for `go install ...@vX.Y.Z`, or `dev` for
+local builds.
 
 ## `install [profile]`
 
@@ -39,8 +41,8 @@ if issues exist.
 
 ## `refresh`
 
-Re-render and relink the active profile using the currently installed CLI
-assets. Useful after upgrading `opencode-kit`.
+Re-render and relink the active profile using the currently installed binary.
+Useful after upgrading `opencode-kit`.
 
 Options: `--dry-run`, `--restart-service`, `--config-dir DIR`.
 
@@ -75,6 +77,7 @@ Options:
 
 - `--record` — update the manifest hashes from current upstream copies.
 - `--upstream-dir DIR` — override upstream skill directory.
+- `--assets-dir DIR` — repository checkout containing `components/` (default: current directory).
 - `--quiet` — suppress the no-drift success message.
 
 Exits non-zero when drift is found.
