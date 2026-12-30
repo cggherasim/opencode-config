@@ -66,8 +66,8 @@ opencode-kit install default --dry-run
 opencode-kit install default
 
 # Switch to the maintainer profile
-opencode-kit install personal --dry-run
-opencode-kit install personal
+opencode-kit install maintainer --dry-run
+opencode-kit install maintainer
 
 # Check the installation
 opencode-kit status
@@ -99,7 +99,7 @@ install command or run `opencode service restart`.
 | Profile | Includes | Purpose |
 | --- | --- | --- |
 | `default` | `safety`, `agents`, `skills-overrides` | Secure starter with safe permissions, neutral agents, and adapted skill overrides. No provider-specific models. |
-| `personal` | extends `default` + `model-go-deepseek`, `mcp-playwright`, `security`, `workflow-commands` | Maintainer dogfood profile with OpenCode Go DeepSeek routing, Playwright MCP, security commands, and workflow commands. |
+| `maintainer` | extends `default` + `model-go-deepseek`, `mcp-playwright`, `security`, `workflow-commands` | Maintainer profile with OpenCode Go DeepSeek routing, Playwright MCP, security commands, and workflow commands. |
 
 List them with:
 
@@ -111,7 +111,7 @@ Inspect the resolved output without writing files:
 
 ```bash
 opencode-kit build default
-opencode-kit build personal
+opencode-kit build maintainer
 ```
 
 Write the full resolved tree to an empty directory:

@@ -43,7 +43,7 @@ Its manifest is in `components/skills-overrides/manifest.json`.
 
 ### `model-go-deepseek`
 
-OpenCode Go DeepSeek routing used by the maintainer `personal` profile.
+OpenCode Go DeepSeek routing used by the `maintainer` profile.
 
 ### `mcp-playwright`
 

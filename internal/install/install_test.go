@@ -161,8 +161,8 @@ func TestReinstallAndProfileSwitching(t *testing.T) {
 		t.Fatal("installedAt should be preserved")
 	}
 
-	personalOptions := optionsFor(t, env, "personal")
-	if _, err := InstallProfile(personalOptions); err != nil {
+	maintainerOptions := optionsFor(t, env, "maintainer")
+	if _, err := InstallProfile(maintainerOptions); err != nil {
 		t.Fatal(err)
 	}
 	configData, err := os.ReadFile(filepath.Join(paths.ConfigDir, "opencode.json"))
@@ -173,18 +173,18 @@ func TestReinstallAndProfileSwitching(t *testing.T) {
 	if err := json.Unmarshal(configData, &actual); err != nil {
 		t.Fatal(err)
 	}
-	fixtureData, _ := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "legacy-personal-config.json"))
+	fixtureData, _ := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "maintainer-config.json"))
 	if err := json.Unmarshal(fixtureData, &expected); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, expected) {
-		t.Fatal("personal config differs from legacy fixture")
+		t.Fatal("maintainer config differs from reference fixture")
 	}
 	if info, err := os.Lstat(filepath.Join(paths.ConfigDir, "commands")); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("commands link missing: %v", err)
 	}
 	status, err := StatusProfile(env, "")
-	if err != nil || status.Profile != "personal" {
+	if err != nil || status.Profile != "maintainer" {
 		t.Fatalf("unexpected status: %#v %v", status, err)
 	}
 

@@ -15,7 +15,7 @@ Example:
 
 ```json
 {
-  "name": "personal",
+  "name": "maintainer",
   "description": "Maintainer profile with DeepSeek routing and Playwright MCP.",
   "extends": "default",
   "components": ["model-go-deepseek", "mcp-playwright", "security", "workflow-commands"]
@@ -55,7 +55,7 @@ a deterministic order.
 Secure starter with no provider-specific model assumptions. MCP and extra
 commands remain opt-in.
 
-### `personal`
+### `maintainer`
 
 Extends `default` and adds:
 

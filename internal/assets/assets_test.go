@@ -29,15 +29,15 @@ func TestListProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(profiles) != 2 || profiles[0].Name != "default" || profiles[1].Name != "personal" {
+	if len(profiles) != 2 || profiles[0].Name != "default" || profiles[1].Name != "maintainer" {
 		t.Fatalf("unexpected profiles: %#v", profiles)
 	}
 	if profiles[1].Extends != "default" {
-		t.Fatalf("personal should extend default: %#v", profiles[1])
+		t.Fatalf("maintainer should extend default: %#v", profiles[1])
 	}
 	joined := strings.Join(profiles[1].Components, ",")
 	if !strings.Contains(joined, "model-go-deepseek") || !strings.Contains(joined, "workflow-commands") {
-		t.Fatalf("missing personal components: %v", profiles[1].Components)
+		t.Fatalf("missing maintainer components: %v", profiles[1].Components)
 	}
 }
 
@@ -79,12 +79,12 @@ func TestDefaultProfile(t *testing.T) {
 	}
 }
 
-func TestPersonalProfileMatchesLegacyConfig(t *testing.T) {
-	resolved, err := ResolveProfile(testAssets(t), "personal")
+func TestMaintainerProfileMatchesReferenceConfig(t *testing.T) {
+	resolved, err := ResolveProfile(testAssets(t), "maintainer")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(resolved.ProfileChain, []string{"default", "personal"}) {
+	if !reflect.DeepEqual(resolved.ProfileChain, []string{"default", "maintainer"}) {
 		t.Fatalf("profile chain = %v", resolved.ProfileChain)
 	}
 	configData, err := json.Marshal(resolved.Config)
@@ -95,7 +95,7 @@ func TestPersonalProfileMatchesLegacyConfig(t *testing.T) {
 	if err := json.Unmarshal(configData, &actual); err != nil {
 		t.Fatal(err)
 	}
-	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "legacy-personal-config.json"))
+	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "maintainer-config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestPersonalProfileMatchesLegacyConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, expected) {
-		t.Fatal("personal resolved config does not match legacy fixture")
+		t.Fatal("maintainer resolved config does not match reference fixture")
 	}
 	for _, path := range []string{
 		"commands/commit.md",

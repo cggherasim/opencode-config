@@ -69,19 +69,19 @@ func TestHelpVersionProfilesAndBuild(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &profiles); err != nil {
 		t.Fatal(err)
 	}
-	if len(profiles) != 2 || profiles[0]["name"] != "default" || profiles[1]["name"] != "personal" {
+	if len(profiles) != 2 || profiles[0]["name"] != "default" || profiles[1]["name"] != "maintainer" {
 		t.Fatalf("unexpected profiles: %#v", profiles)
 	}
 
-	code, out, _ = runCLI(t, []string{"build", "personal"}, env, assets)
+	code, out, _ = runCLI(t, []string{"build", "maintainer"}, env, assets)
 	if code != 0 {
-		t.Fatalf("build personal exit = %d", code)
+		t.Fatalf("build maintainer exit = %d", code)
 	}
 	var actual, expected any
 	if err := json.Unmarshal([]byte(out), &actual); err != nil {
 		t.Fatal(err)
 	}
-	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "legacy-personal-config.json"))
+	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "maintainer-config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestHelpVersionProfilesAndBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, expected) {
-		t.Fatal("CLI build personal differs from fixture")
+		t.Fatal("CLI build maintainer differs from reference fixture")
 	}
 
 	dir := t.TempDir()
