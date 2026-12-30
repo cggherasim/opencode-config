@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/cggherasim/opencode-kit/internal/install"
 	"github.com/cggherasim/opencode-kit/internal/jsonc"
 	"github.com/cggherasim/opencode-kit/internal/schema"
+	"github.com/cggherasim/opencode-kit/internal/update"
 	"github.com/cggherasim/opencode-kit/internal/validate"
 )
 
@@ -57,6 +59,7 @@ Commands:
   uninstall             Remove symlinks owned by opencode-kit
   drift                 Check skill override snapshots against upstream copies
   completion SHELL      Generate shell completion scripts
+  update                Update the opencode-kit binary
 
 Global options:
   --help, -h            Show help (use with a command for command options)
@@ -167,6 +170,17 @@ const completionHelp = `Usage:
   opencode-kit completion <bash|zsh|fish|powershell>
 
 Options:
+  --help, -h            Show this help
+`
+
+const updateHelp = `Usage:
+  opencode-kit update [options]
+
+Options:
+  --check               Check whether an update is available
+  --version TAG         Install a specific release tag (for example v0.3.0)
+  --dry-run             Show the planned update without changing the binary
+  --json                Print machine-readable JSON
   --help, -h            Show this help
 `
 
@@ -776,6 +790,40 @@ func runUninstall(args []string, options Options) error {
 	return nil
 }
 
+func runUpdate(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"check": flagBoolean, "version": flagString, "dry-run": flagBoolean, "json": flagBoolean, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		printHelp(options.Stdout, updateHelp)
+		return nil
+	}
+	if err := rejectPositionals("update", parsed); err != nil {
+		return err
+	}
+	result, err := update.Run(context.Background(), update.Options{
+		CurrentVersion:   options.Version,
+		RequestedVersion: stringFlag(parsed.flags, "version"),
+		CheckOnly:        boolFlag(parsed.flags, "check"),
+		DryRun:           boolFlag(parsed.flags, "dry-run"),
+		ReleasesBase:     options.Env["OPENCODE_KIT_RELEASE_BASE_URL"],
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		if err := printJSON(options.Stdout, result); err != nil {
+			return err
+		}
+	} else {
+		writeLines(options.Stdout, result.Messages)
+	}
+	return nil
+}
+
 func runDrift(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"record": flagBoolean, "quiet": flagBoolean, "upstream-dir": flagString, "assets-dir": flagString, "help": flagBoolean,
@@ -880,6 +928,8 @@ func Run(args []string, options Options) int {
 		runErr = runDrift(args[1:], options)
 	case "completion":
 		runErr = runCompletion(args[1:], options)
+	case "update":
+		runErr = runUpdate(args[1:], options)
 	default:
 		runErr = fmt.Errorf("unknown command: %s", args[0])
 	}

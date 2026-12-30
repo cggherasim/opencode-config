@@ -138,6 +138,32 @@ Options:
   `$XDG_CONFIG_HOME/opencode-kit` are never touched.
 - `--config-dir DIR` — override the OpenCode config directory.
 
+## `update`
+
+Update the standalone binary from GitHub Releases.
+
+Options:
+
+- `--check` — resolve the target version and report whether an update is
+  available without downloading an archive or changing the binary.
+- `--version TAG` — install a specific `vMAJOR.MINOR.PATCH` release instead of
+  the latest release.
+- `--dry-run` — fetch the release checksum metadata and print the archive URL,
+  SHA-256, and destination without downloading the archive or changing files.
+- `--json` — print structured update results (`currentVersion`, `targetVersion`,
+  `updateAvailable`, `updated`, `dryRun`, `archive`, `url`, `checksum`,
+  `executable`, `messages`).
+
+Behavior:
+
+- Downloads the matching `tar.gz` (Linux/macOS) or `zip` (Windows) asset for the
+  current OS/architecture.
+- Verifies the archive against `checksums.txt` before extracting the binary.
+- Replaces the current executable atomically while preserving its permissions.
+- Does not modify OpenCode configuration or managed profile data.
+- Exits non-zero on network, checksum, archive, or filesystem errors.
+- Package-manager installs should normally be updated through Homebrew or Scoop.
+
 ## `completion SHELL`
 
 Print a shell completion script for `bash`, `zsh`, `fish`, or `powershell`.

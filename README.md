@@ -96,6 +96,8 @@ install command or run `opencode service restart`.
   predictable rules and files overlay by path.
 - **Preview and validation** — `diff` previews profile/config changes and
   `validate` checks arbitrary config files or rendered trees.
+- **Self-update** — `update` downloads the matching release, verifies
+  `checksums.txt`, and atomically replaces the binary.
 - **Managed installs** — resolved output lives in a managed directory; only
   known root entries are symlinked into `~/.config/opencode`.
 - **Safe changes** — conflicts stop the install unless `--force` backs up the
@@ -184,6 +186,7 @@ opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR]
 opencode-kit completion <bash|zsh|fish|powershell>
+opencode-kit update [--check] [--version TAG] [--dry-run] [--json]
 ```
 
 ### `install`
@@ -279,6 +282,12 @@ profile data under `$XDG_DATA_HOME/opencode-kit`; user assets in
 managed profile data.
 
 Shell completions are generated with `opencode-kit completion bash|zsh|fish|powershell`.
+
+`opencode-kit update` installs the latest release binary after verifying its
+SHA-256 checksum and preserves executable permissions. Use
+`opencode-kit update --check` to check availability, `--version vX.Y.Z` to pin a
+release, or `--dry-run` to preview without writing. Homebrew/Scoop installs
+should normally be updated through their package manager.
 
 ## Skill overrides and drift
 
