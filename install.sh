@@ -50,7 +50,7 @@ Environment:
 This installer:
   - clones or updates the opencode-config repository;
   - creates an opencode/ directory under the config base;
-  - symlinks AGENTS.md, opencode.json, and global agents.
+  - symlinks AGENTS.md, opencode.json, global agents, and skill overrides.
 EOF
 }
 
@@ -121,6 +121,22 @@ TARGETS=(
   "agents/code-reviewer.md"
   "agents/security-reviewer.md"
 )
+# Keep in sync with the directories under opencode/skills/.
+SKILLS=(
+  "brainstorming"
+  "composio"
+  "dispatching-parallel-agents"
+  "executing-plans"
+  "requesting-code-review"
+  "session-handoff"
+  "subagent-driven-development"
+  "systematic-debugging"
+  "test-driven-development"
+  "using-git-worktrees"
+  "using-superpowers"
+  "writing-plans"
+  "writing-skills"
+)
 
 say "Config base: $CONFIG_BASE"
 say "Repository directory: $REPO_DIR"
@@ -131,6 +147,20 @@ if [ "$UNINSTALL" = "true" ]; then
   for target in "${TARGETS[@]}"; do
     dest="$OPENCODE_DIR/$target"
     src="$SRC_BASE/$target"
+    if [ ! -L "$dest" ]; then
+      say "skip: $dest (not a symlink)"
+      continue
+    fi
+    actual_target="$(readlink "$dest")"
+    if [ "$actual_target" != "$src" ]; then
+      say "skip: $dest (symlink does not point to $src)"
+      continue
+    fi
+    run rm "$dest"
+  done
+  for skill in "${SKILLS[@]}"; do
+    dest="$OPENCODE_DIR/skills/$skill"
+    src="$SRC_BASE/skills/$skill"
     if [ ! -L "$dest" ]; then
       say "skip: $dest (not a symlink)"
       continue
@@ -174,14 +204,14 @@ next_backup_path() {
   printf '%s\n' "$candidate"
 }
 
-# Symlink configuration files
-link_file() {
+# Symlink configuration files and skill directories
+link_path() {
   local src="$1"
   local dest="$2"
   local backup
 
-  if [ "$DRY_RUN" != "true" ] && [ ! -f "$src" ]; then
-    die "missing source file: $src"
+  if [ "$DRY_RUN" != "true" ] && [ ! -e "$src" ]; then
+    die "missing source path: $src"
   fi
 
   if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$src" ]; then
@@ -202,13 +232,17 @@ link_file() {
   run ln -s "$src" "$dest"
 }
 
-link_file "$SRC_BASE/AGENTS.md" "$OPENCODE_DIR/AGENTS.md"
-link_file "$SRC_BASE/opencode.json" "$OPENCODE_DIR/opencode.json"
+link_path "$SRC_BASE/AGENTS.md" "$OPENCODE_DIR/AGENTS.md"
+link_path "$SRC_BASE/opencode.json" "$OPENCODE_DIR/opencode.json"
 
-run mkdir -p "$OPENCODE_DIR/agents"
+run mkdir -p "$OPENCODE_DIR/agents" "$OPENCODE_DIR/skills"
 
-link_file "$SRC_BASE/agents/code-reviewer.md" "$OPENCODE_DIR/agents/code-reviewer.md"
-link_file "$SRC_BASE/agents/security-reviewer.md" "$OPENCODE_DIR/agents/security-reviewer.md"
+link_path "$SRC_BASE/agents/code-reviewer.md" "$OPENCODE_DIR/agents/code-reviewer.md"
+link_path "$SRC_BASE/agents/security-reviewer.md" "$OPENCODE_DIR/agents/security-reviewer.md"
+
+for skill in "${SKILLS[@]}"; do
+  link_path "$SRC_BASE/skills/$skill" "$OPENCODE_DIR/skills/$skill"
+done
 
 if [ "$DRY_RUN" = "true" ]; then
   say "Dry run complete; no changes were made."
@@ -220,6 +254,15 @@ for target in "${TARGETS[@]}"; do
   src="$SRC_BASE/$target"
   dest="$OPENCODE_DIR/$target"
   [ -f "$src" ] || die "validation failed: missing source file: $src"
+  [ -L "$dest" ] || die "validation failed: $dest is not a symlink (use --force to replace existing files)"
+  actual_target="$(readlink "$dest")"
+  [ "$actual_target" = "$src" ] || die "validation failed: $dest points to $actual_target instead of $src"
+  [ -e "$dest" ] || die "validation failed: $dest points to a missing target"
+done
+for skill in "${SKILLS[@]}"; do
+  src="$SRC_BASE/skills/$skill"
+  dest="$OPENCODE_DIR/skills/$skill"
+  [ -d "$src" ] || die "validation failed: missing skill directory: $src"
   [ -L "$dest" ] || die "validation failed: $dest is not a symlink (use --force to replace existing files)"
   actual_target="$(readlink "$dest")"
   [ "$actual_target" = "$src" ] || die "validation failed: $dest points to $actual_target instead of $src"
