@@ -57,10 +57,9 @@ GitHub Releases contain binaries and packages for:
 Every archive is covered by `checksums.txt`, and published release artifacts
 include GitHub build provenance attestations.
 
-Prerelease tags such as `v0.2.0-alpha.1` are published as GitHub prereleases and
-are not promoted to Homebrew or Scoop. Install a specific prerelease with
-`install.sh --version v0.2.0-alpha.1` or
-`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@v0.2.0-alpha.1`.
+Release tags use `vMAJOR.MINOR.PATCH`. Install a specific release with
+`install.sh --version v0.2.0` or
+`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@v0.2.0`.
 
 ## Quick start
 

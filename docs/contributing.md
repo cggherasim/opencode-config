@@ -69,25 +69,21 @@ One-time repository setup:
 Tag and push from a commit on `main`:
 
 ```bash
-git tag v0.2.0-alpha.1
-git push origin v0.2.0-alpha.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 The version comes from the Git tag via GoReleaser ldflags; no source version
 constant needs to be edited. Local builds report `dev` unless built with an
 explicit ldflags version or installed with `go install ...@vX.Y.Z`.
 
-Prerelease tags such as `v0.2.0-alpha.1` are marked as GitHub prereleases and do
-not update the Homebrew tap, Scoop bucket, or GitHub "latest" release. Stable
-tags publish to all configured channels.
-
 The release workflow:
 
-- validates the `vMAJOR.MINOR.PATCH(-prerelease)` tag format and that the tag points to a commit on `main`
+- validates the `vMAJOR.MINOR.PATCH` tag format and that the tag points to a commit on `main`
 - runs formatting, module verification, `go vet`, and `go test -race ./...`
 - builds cross-platform archives and `.deb`/`.rpm`/`.apk` packages with checksums
 - publishes a GitHub Release with grouped changelog entries and install instructions
-- updates the Homebrew tap cask and Scoop manifest for stable releases
+- updates the Homebrew tap cask and Scoop manifest
 - attests build provenance for release artifacts
 - verifies published checksums, the archive binary, `install.sh`, and `go install`
 

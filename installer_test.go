@@ -72,7 +72,7 @@ func releaseTestServer(t *testing.T, version string, archive []byte, checksum st
 
 func TestInstallScriptDownloadAndVerify(t *testing.T) {
 	skipUnsupportedInstallerPlatform(t)
-	version := "0.2.0-alpha.1"
+	version := "0.2.0"
 	archive := fakeReleaseArchive(t, version)
 	sum := sha256.Sum256(archive)
 	server := releaseTestServer(t, version, archive, hex.EncodeToString(sum[:]))
@@ -108,7 +108,7 @@ func TestInstallScriptDownloadAndVerify(t *testing.T) {
 
 func TestInstallScriptRejectsChecksumMismatch(t *testing.T) {
 	skipUnsupportedInstallerPlatform(t)
-	version := "0.2.0-alpha.1"
+	version := "0.2.0"
 	archive := fakeReleaseArchive(t, version)
 	server := releaseTestServer(t, version, archive, strings.Repeat("0", 64))
 	defer server.Close()
@@ -140,7 +140,7 @@ func TestInstallScriptWgetLatestFallback(t *testing.T) {
 	if _, err := exec.LookPath("wget"); err != nil {
 		t.Skip("wget is not installed")
 	}
-	version := "0.2.0-alpha.1"
+	version := "0.2.0"
 	archive := fakeReleaseArchive(t, version)
 	sum := sha256.Sum256(archive)
 	server := releaseTestServer(t, version, archive, hex.EncodeToString(sum[:]))
