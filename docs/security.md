@@ -31,9 +31,10 @@ The CLI:
 ## Release integrity
 
 Release archives and packages are published with `checksums.txt`, and GitHub
-artifact attestations are generated for release assets. `install.sh` verifies
-the archive SHA-256 checksum before extracting or installing the binary. Pin a
-specific `--version` tag when reproducible installs matter.
+artifact attestations are generated for release assets. `install.sh` and
+`opencode-kit update` verify the archive SHA-256 checksum before extracting or
+installing the binary. Pin a specific `--version` tag when reproducible installs
+matter.
 
 ## Secrets
 
