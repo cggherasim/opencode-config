@@ -1,0 +1,4 @@
+{
+  "name": "safety",
+  "description": "Safe defaults: permissions, instructions, watcher, snapshots, compaction, and subagent depth."
+}

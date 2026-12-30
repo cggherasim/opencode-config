@@ -1,175 +1,224 @@
-# OpenCode configuration
+# opencode-kit
 
-Public, versioned configuration for OpenCode. Project-specific architecture,
-commands, and deployment rules remain in each application's own `AGENTS.md`.
+Composable profiles, reusable components, and managed configuration for
+[OpenCode](https://opencode.ai/).
 
-## Layout
+`opencode-kit` resolves a profile into a complete OpenCode configuration tree,
+stores it in a managed directory, and symlinks the supported entries into your
+global OpenCode config. Switch profiles safely, inspect what will happen before
+installing, and check that links and configuration stay healthy.
+
+[![npm version](https://img.shields.io/npm/v/opencode-kit.svg)](https://www.npmjs.com/package/opencode-kit)
+[![CI](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Quick start
+
+Requires Node.js 22 or newer.
+
+```bash
+# Preview the default profile without changing files
+npx opencode-kit install default --dry-run
+
+# Install the secure starter profile
+npx opencode-kit install default
+
+# Switch to the maintainer profile
+npx opencode-kit install personal --dry-run
+npx opencode-kit install personal
+
+# Check the installation
+npx opencode-kit status
+npx opencode-kit doctor
+```
+
+After installing, restart OpenCode so it loads the updated configuration. If
+you use OpenCode's shared background service, pass `--restart-service` to the
+install command or run `opencode service restart`.
+
+## What you get
+
+- **Layered profiles** — profiles extend other profiles and compose reusable
+  components into a complete config tree.
+- **Deterministic resolution** — JSON/JSONC config fragments deep-merge with
+  predictable rules and files overlay by path.
+- **Managed installs** — resolved output lives in a managed directory; only
+  known root entries are symlinked into `~/.config/opencode`.
+- **Safe changes** — conflicts stop the install unless `--force` backs up the
+  existing path first. Profile switches update only opencode-kit-owned links.
+- **Health checks** — `status`, `doctor`, optional OpenCode JSON schema
+  validation, and skill override drift checks.
+- **Batteries included, optional** — the repository ships safe starter
+  components, workflow commands, security review commands, and a maintainer
+  profile with OpenCode Go DeepSeek routing.
+
+## Profiles
+
+| Profile | Includes | Purpose |
+| --- | --- | --- |
+| `default` | `safety`, `agents`, `skills-overrides` | Secure starter with safe permissions, neutral agents, and adapted skill overrides. No provider-specific models. |
+| `personal` | extends `default` + `model-go-deepseek`, `mcp-playwright`, `security`, `workflow-commands` | Maintainer dogfood profile with OpenCode Go DeepSeek routing, Playwright MCP, security commands, and workflow commands. |
+
+List them with:
+
+```bash
+opencode-kit profiles
+```
+
+Inspect the resolved output without writing files:
+
+```bash
+opencode-kit build default
+opencode-kit build personal
+```
+
+Write the full resolved tree to an empty directory:
+
+```bash
+opencode-kit build default --out ./preview
+```
+
+## Components
+
+Components are reusable building blocks under `components/<id>/`:
 
 ```text
-opencode/
-├── AGENTS.md
-├── opencode.json
-├── agents/
-│   ├── code-reviewer.md
-│   └── security-reviewer.md
-└── skills/
-    └── <skill-id>/SKILL.md
+components/<id>/
+├── component.json      # name + description
+├── config.json|jsonc   # optional opencode.json fragment
+└── files/              # optional files overlaid into the output tree
 ```
 
-## Quick install
+Included components:
 
-On macOS or Linux with Git available:
+| Component | What it adds |
+| --- | --- |
+| `safety` | Safe permissions, `AGENTS.md`, watcher/snapshot/compaction settings, and safe defaults. |
+| `agents` | Neutral agent definitions and reviewer instructions without provider-specific models. |
+| `skills-overrides` | OpenCode-adapted skill overrides with provenance and drift metadata. |
+| `model-go-deepseek` | OpenCode Go model routing for the maintainer profile. |
+| `mcp-playwright` | Local Playwright MCP server configuration. |
+| `security` | `/security-review` and `/threat-model` commands. |
+| `workflow-commands` | `/commit`, `/pr`, and `/simplify` commands. |
+
+## CLI
+
+```text
+opencode-kit install [profile] [--force] [--dry-run] [--restart-service] [--config-dir DIR]
+opencode-kit profiles [--json]
+opencode-kit build <profile> [--out DIR]
+opencode-kit status [--json] [--config-dir DIR]
+opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR]
+opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR]
+opencode-kit uninstall [--dry-run] [--config-dir DIR]
+opencode-kit drift [--record] [--quiet] [--upstream-dir DIR]
+```
+
+### `install`
+
+1. Resolves the selected profile (default: `default`).
+2. Previews or performs a preflight conflict check.
+3. Validates `opencode.json` and file paths.
+4. Renders the complete tree into the managed profiles directory using an
+   atomic swap.
+5. Links supported root entries into the OpenCode config directory.
+6. Validates links and writes installation state.
+7. Optionally runs `opencode service restart`.
+
+### Managed entries
+
+Only the following root entries are ever symlinked:
+
+- `opencode.json`
+- `AGENTS.md`
+- `agents/`
+- `skills/`
+- `commands/`
+- `themes/`
+- `plugins/`
+- `cli.json`
+
+Entries not present in the resolved profile are not linked. If a previous
+profile owned an entry that the new profile no longer provides, its owned
+symlink is removed.
+
+### Managed paths
+
+| Path | Default |
+| --- | --- |
+| Config target | `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode` |
+| Resolved profiles | `$XDG_DATA_HOME/opencode-kit/profiles/<profile>` or `~/.local/share/opencode-kit/profiles/<profile>` |
+| State | `$XDG_STATE_HOME/opencode-kit/state.json` or `~/.local/state/opencode-kit/state.json` |
+
+### Backups and force
+
+Without `--force`, an existing file, directory, or foreign symlink at a managed
+destination blocks installation. With `--force`, the existing entry is moved to
+a timestamped sibling path such as `AGENTS.md.bak.20261230T153000Z` before the
+new symlink is created.
+
+`--dry-run` validates the plan and prints planned actions without creating or
+modifying any files.
+
+## Health checks
+
+`opencode-kit status` reports the active profile, managed tree, link statuses,
+and any issues. `opencode-kit doctor` validates state, managed output, symlinks,
+and config JSON. Add schema validation with:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-config/main/install.sh | bash
+opencode-kit doctor --schema
+opencode-kit doctor --schema-file ./local-schema.json
+opencode-kit doctor --json
 ```
 
-Or, if you prefer `wget`:
+`opencode-kit refresh` re-renders and relinks the active profile after upgrading
+the CLI package.
+
+## Skill overrides and drift
+
+Adapted skill overrides live in:
+
+```text
+components/skills-overrides/files/skills/
+```
+
+Their provenance and upstream baseline hashes are recorded in
+`components/skills-overrides/manifest.json` and documented in
+`components/skills-overrides/README.md`.
+
+Maintainers can check for upstream drift:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/cggherasim/opencode-config/main/install.sh | bash
+opencode-kit drift
+opencode-kit drift --record
 ```
 
-This will:
+`drift` compares installed upstream copies in `~/.agents/skills` against the
+recorded snapshot and exits non-zero when files were added, removed, or changed.
+After updating an override, run `drift --record` to refresh the baseline.
 
-- clone or update `cggherasim/opencode-config` under your user config directory;
-- create an `opencode/` directory under `$XDG_CONFIG_HOME` or `~/.config`;
-- symlink the shared `AGENTS.md`, `opencode.json`, global review agents, and
-  OpenCode skill overrides.
+## Documentation
 
-The script does not install OpenCode itself or manage provider credentials.
+- [Architecture](docs/architecture.md)
+- [Profiles](docs/profiles.md)
+- [Components](docs/components.md)
+- [CLI reference](docs/cli.md)
+- [Security](docs/security.md)
+- [Contributing](docs/contributing.md)
 
-## Manual install
-
-Clone the repository, then link the OpenCode files into the standard user
-configuration directory:
+## Development
 
 ```bash
-git clone https://github.com/cggherasim/opencode-config.git \
-  "$HOME/.config/opencode-config"
-
-mkdir -p "$HOME/.config/opencode/agents"
-
-ln -sfn "$HOME/.config/opencode-config/opencode/AGENTS.md" \
-  "$HOME/.config/opencode/AGENTS.md"
-ln -sfn "$HOME/.config/opencode-config/opencode/opencode.json" \
-  "$HOME/.config/opencode/opencode.json"
-ln -sfn "$HOME/.config/opencode-config/opencode/agents/code-reviewer.md" \
-  "$HOME/.config/opencode/agents/code-reviewer.md"
-ln -sfn "$HOME/.config/opencode-config/opencode/agents/security-reviewer.md" \
-  "$HOME/.config/opencode/agents/security-reviewer.md"
-
-ln -sfn "$HOME/.config/opencode-config/opencode/skills" \
-  "$HOME/.config/opencode/skills"
+npm ci
+npm run typecheck
+npm test
+npm run check:drift
 ```
 
-If a destination already exists as a regular file or directory, back it up
-before running `ln`; `ln -sfn` does not replace a regular directory safely.
+`npm test` builds the TypeScript sources and runs unit and integration tests
+against temporary XDG directories.
 
-Restart OpenCode after installing or changing global configuration so it loads
-the updated files, including configured models and providers. Reloading the
-configuration inside a running session may not refresh configured models. If
-you use the shared background service, run `opencode service restart` to make
-it reload the configuration, or pass `--restart-service` to `install.sh` to run
-that command after a successful install.
+## License
 
-### Script options
-
-The installer supports several options when run directly:
-
-```bash
-install.sh [options]
-
-Options:
-  --prefix DIR      Install under DIR instead of $XDG_CONFIG_HOME or ~/.config
-  --dry-run         Show planned actions without changing the system
-  --force           Back up and replace existing files and symlinks
-  --restart-service Restart OpenCode's shared background service after install
-  --uninstall       Remove symlinks created by this installer
-  --help            Show usage
-```
-
-When `--force` replaces an existing file, directory, or symlink, it first moves
-the existing entry to a timestamped `*.bak.*` path next to the destination.
-`--uninstall` removes only symlinks that point at this repository's shared
-files. `--restart-service` runs `opencode service restart` after a successful
-install; active OpenCode clients may briefly disconnect.
-
-## Skills
-
-`opencode/skills/` contains OpenCode-adapted overrides for installed skills.
-`install.sh` links the `opencode/skills/` directory as
-`~/.config/opencode/skills`, which OpenCode gives precedence over global
-compatibility locations such as `~/.agents/skills`. Keep unmodified
-third-party skills installed through `npx skills`; these repository overrides
-take precedence by skill ID. If `~/.config/opencode/skills` already exists,
-`--force` backs it up before replacing it with the symlink.
-
-Each override is a snapshot of its upstream skill with a small local
-adaptation. `opencode/skill-overrides/manifest.json` records the upstream source
-and baseline file hashes, and `opencode/skill-overrides/README.md` records the
-local changes. Keeping documentation and manifests outside `opencode/skills/`
-prevents OpenCode from treating them as flat root-level skills.
-
-After updating third-party skills with `npx skills update`, check whether an
-override needs to be refreshed:
-
-```bash
-python3 scripts/check-skill-drift.py
-```
-
-If drift is reported, merge the upstream change into the corresponding
-`opencode/skills/<id>/` directory, rerun the installer tests, then record the
-new baseline with:
-
-```bash
-python3 scripts/check-skill-drift.py --record
-```
-
-## Branch
-
-The default branch of this repository is `main`. If your local clone still uses
-`master`, rename it:
-
-```bash
-git branch -m master main
-git fetch origin
-git branch -u origin/main main
-git remote set-head origin -a
-git push origin --delete master
-```
-
-## Responsibilities
-
-Global files contain only preferences that should apply to every repository:
-
-- conservative editing and approval behavior;
-- truthful validation and completion reporting;
-- secret, privacy, and destructive-operation safeguards;
-- reusable read-only review agents.
-
-Each application repository remains responsible for:
-
-- architecture and repository boundaries;
-- exact build and test commands;
-- project-specific security invariants;
-- deployment procedures and production risks.
-
-## Updating
-
-If you installed via the script, re-run it to pick up configuration changes.
-Otherwise, update manually:
-
-```bash
-cd "$HOME/.config/opencode-config"
-git pull --ff-only
-```
-
-Review configuration changes before opening a new OpenCode session. Restart
-OpenCode so it loads the updated configuration, including configured models.
-
-## Security
-
-Never commit API keys, access tokens, cookies, SSH keys, AWS credentials,
-`.env` files, OpenCode authentication state, session history, or copied private
-repository content. Provider authentication remains outside this repository.
+MIT. Third-party skill notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

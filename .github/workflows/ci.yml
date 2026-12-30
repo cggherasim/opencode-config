@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack --dry-run
+
+  package:
+    name: Package contents
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm pack --dry-run
+      - name: Verify packaged assets
+        run: |
+          npm pack --json > pack.json
+          node -e '
+            const fs = require("node:fs");
+            const pack = JSON.parse(fs.readFileSync("pack.json", "utf8"))[0];
+            const names = new Set(pack.files.map((f) => f.path));
+            for (const required of ["dist/cli.js", "components/safety/config.json", "profiles/default/profile.json"]) {
+              if (!names.has(required)) {
+                console.error("Missing packaged file:", required);
+                process.exit(1);
+              }
+            }
+          '
+          rm pack.json
