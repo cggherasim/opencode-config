@@ -1,6 +1,8 @@
 # CLI reference
 
-All commands accept `--help`. `--version` prints the binary version.
+All commands accept `--help`. `--version` prints the release tag version for
+release builds, the Go module version for `go install ...@vX.Y.Z`, or `dev` for
+local builds.
 
 ## `install [profile]`
 

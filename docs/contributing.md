@@ -58,18 +58,21 @@ Before the first release:
 3. Add repository secrets:
    - `HOMEBREW_TAP_TOKEN` with write access to `homebrew-tap`
    - `SCOOP_BUCKET_TOKEN` with write access to `scoop-bucket`
-4. Update the default `Version` in `assets.go` and commit it.
-5. Tag and push:
+4. Tag and push from a commit on `main`:
 
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
+The version comes from the Git tag via GoReleaser ldflags; no source version
+constant needs to be edited. Local builds report `dev` unless built with an
+explicit ldflags version or installed with `go install ...@vX.Y.Z`.
+
 The release workflow:
 
-- verifies the tag matches `opencode-kit --version`
-- runs `go test -race ./...`
+- validates the `vMAJOR.MINOR.PATCH` tag format and that the tag points to a commit on `main`
+- runs `gofmt`, `go vet`, and `go test -race ./...`
 - builds cross-platform archives and `.deb`/`.rpm`/`.apk` packages
 - generates checksums
 - publishes a GitHub Release

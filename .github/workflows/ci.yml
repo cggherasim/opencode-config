@@ -53,7 +53,7 @@ jobs:
           done
 
   release-config:
-    name: Validate GoReleaser config
+    name: Validate GoReleaser and package snapshot
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,8 +63,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: goreleaser/goreleaser-action@v6
+      - name: Check GoReleaser config
+        uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: "v2.20.7"
           args: check
+      - name: Build release snapshot
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "v2.20.7"
+          args: release --snapshot --clean --skip=publish
