@@ -425,6 +425,11 @@
         },
         {
           "action": "subagent",
+          "resource": "implementer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
           "resource": "code-reviewer",
           "effect": "allow"
         },
@@ -458,6 +463,11 @@
         },
         {
           "action": "subagent",
+          "resource": "implementer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
           "resource": "code-reviewer",
           "effect": "allow"
         },
@@ -467,6 +477,13 @@
           "effect": "allow"
         }
       ]
+    },
+    "implementer": {
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "system": "Implement one assigned task from a written plan. Read the repository's AGENTS.md and relevant files first. Make focused changes, add or update tests when appropriate, run the task's verification commands, and report changed files, commands run, results, and blockers. Do not dispatch subagents or modify unrelated files.",
+      "description": "Implements one focused task from a plan and verifies it.",
+      "mode": "subagent",
+      "steps": 40
     },
     "plan": {
       "model": "opencode-go/deepseek-v4.1-flash#high",
