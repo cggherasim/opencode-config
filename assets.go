@@ -21,17 +21,22 @@ var (
 	pseudoVersionPattern  = regexp.MustCompile(`(?:^|[.-])20[0-9]{12,}(?:[.-]|$)`)
 )
 
+func effectiveVersion(version, buildVersion string) string {
+	if version != "" && version != "dev" {
+		return strings.TrimPrefix(version, "v")
+	}
+	if releaseVersionPattern.MatchString(buildVersion) && !strings.Contains(buildVersion, "+") && !pseudoVersionPattern.MatchString(buildVersion) {
+		return strings.TrimPrefix(buildVersion, "v")
+	}
+	return "dev"
+}
+
 // EffectiveVersion returns the release version for release builds, the tagged
 // module version for `go install ...@vX.Y.Z`, or "dev" for local builds.
 func EffectiveVersion() string {
-	if Version != "" && Version != "dev" {
-		return strings.TrimPrefix(Version, "v")
-	}
+	buildVersion := ""
 	if info, ok := debug.ReadBuildInfo(); ok {
-		v := info.Main.Version
-		if releaseVersionPattern.MatchString(v) && !strings.Contains(v, "+") && !pseudoVersionPattern.MatchString(v) {
-			return strings.TrimPrefix(v, "v")
-		}
+		buildVersion = info.Main.Version
 	}
-	return "dev"
+	return effectiveVersion(Version, buildVersion)
 }

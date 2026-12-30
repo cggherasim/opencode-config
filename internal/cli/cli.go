@@ -53,30 +53,100 @@ Commands:
   uninstall             Remove symlinks owned by opencode-kit
   drift                 Check skill override snapshots against upstream copies
 
-Install options:
+Global options:
+  --help, -h            Show help (use with a command for command options)
+  --version, -v         Show the package version
+
+Run 'opencode-kit <command> --help' for command-specific options.
+`
+
+const installHelp = `Usage:
+  opencode-kit install [profile] [options]
+
+Options:
   --force               Back up and replace conflicting paths
   --dry-run             Show planned actions without changing files
   --restart-service     Run opencode service restart after installing
   --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
 
-Build options:
+const profilesHelp = `Usage:
+  opencode-kit profiles [--json] [--help]
+
+Options:
+  --json                Print profiles as JSON
+  --help, -h            Show this help
+`
+
+const buildHelp = `Usage:
+  opencode-kit build <profile> [--out DIR] [--help]
+
+Options:
   --out DIR             Write the resolved tree instead of printing JSON
+  --help, -h            Show this help
+`
 
-Doctor options:
+const statusHelp = `Usage:
+  opencode-kit status [--json] [--config-dir DIR] [--help]
+
+Options:
+  --json                Print machine-readable JSON
+  --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
+
+const refreshHelp = `Usage:
+  opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR] [--help]
+
+Options:
+  --dry-run             Show planned actions without changing files
+  --restart-service     Run opencode service restart after refreshing
+  --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
+
+const doctorHelp = `Usage:
+  opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--help]
+
+Options:
   --schema              Validate against https://opencode.ai/config.json
   --schema-file PATH    Validate against a local JSON schema file
   --json                Print machine-readable JSON
+  --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
 
-Drift options:
+const uninstallHelp = `Usage:
+  opencode-kit uninstall [--dry-run] [--config-dir DIR] [--help]
+
+Options:
+  --dry-run             Show planned actions without changing files
+  --config-dir DIR      Use a custom OpenCode config directory
+  --help, -h            Show this help
+`
+
+const driftHelp = `Usage:
+  opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR] [--help]
+
+Options:
   --record              Record current upstream hashes into the manifest
   --upstream-dir DIR    Directory containing upstream copies (default: ~/.agents/skills)
   --assets-dir DIR      Repository/assets directory (default: current directory)
   --quiet               Suppress the success message
-
-Global options:
   --help, -h            Show this help
-  --version, -v         Show the package version
 `
+
+func printHelp(w io.Writer, text string) {
+	fmt.Fprint(w, text)
+}
+
+func rejectPositionals(command string, parsed parsedArgs) error {
+	if len(parsed.positionals) > 0 {
+		return fmt.Errorf("%s does not accept positional arguments: %s", command, strings.Join(parsed.positionals, " "))
+	}
+	return nil
+}
 
 func parseFlags(args []string, spec map[string]flagType) (parsedArgs, error) {
 	result := parsedArgs{flags: map[string]any{}}
@@ -193,7 +263,7 @@ func runInstall(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, installHelp)
 		return nil
 	}
 	if len(parsed.positionals) > 1 {
@@ -226,8 +296,11 @@ func runProfiles(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, profilesHelp)
 		return nil
+	}
+	if err := rejectPositionals("profiles", parsed); err != nil {
+		return err
 	}
 	profiles, err := assets.ListProfiles(options.Assets)
 	if err != nil {
@@ -258,7 +331,7 @@ func runBuild(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, buildHelp)
 		return nil
 	}
 	if len(parsed.positionals) != 1 {
@@ -308,8 +381,11 @@ func runStatus(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, statusHelp)
 		return nil
+	}
+	if err := rejectPositionals("status", parsed); err != nil {
+		return err
 	}
 	result, err := install.StatusProfile(options.Env, stringFlag(parsed.flags, "config-dir"))
 	if err != nil {
@@ -354,8 +430,11 @@ func runRefresh(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, refreshHelp)
 		return nil
+	}
+	if err := rejectPositionals("refresh", parsed); err != nil {
+		return err
 	}
 	result, err := install.RefreshProfile(install.RefreshOptions{
 		DryRun:         boolFlag(parsed.flags, "dry-run"),
@@ -380,8 +459,11 @@ func runDoctor(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, doctorHelp)
 		return nil
+	}
+	if err := rejectPositionals("doctor", parsed); err != nil {
+		return err
 	}
 	schemaFlag := boolFlag(parsed.flags, "schema")
 	schemaFile := stringFlag(parsed.flags, "schema-file")
@@ -411,6 +493,7 @@ func runDoctor(args []string, options Options) error {
 	result, err := install.DoctorProfile(install.DoctorOptions{
 		ConfigDir:   stringFlag(parsed.flags, "config-dir"),
 		Env:         options.Env,
+		Assets:      options.Assets,
 		Schema:      loadedSchema,
 		SchemaLabel: schemaLabel,
 	})
@@ -446,8 +529,11 @@ func runUninstall(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, uninstallHelp)
 		return nil
+	}
+	if err := rejectPositionals("uninstall", parsed); err != nil {
+		return err
 	}
 	messages, _, err := install.UninstallProfile(install.UninstallOptions{
 		DryRun:    boolFlag(parsed.flags, "dry-run"),
@@ -469,8 +555,11 @@ func runDrift(args []string, options Options) error {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		fmt.Fprint(options.Stdout, helpText)
+		printHelp(options.Stdout, driftHelp)
 		return nil
+	}
+	if err := rejectPositionals("drift", parsed); err != nil {
+		return err
 	}
 	assetsDir := stringFlag(parsed.flags, "assets-dir")
 	if assetsDir == "" {

@@ -10,25 +10,29 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     name: Build, publish release, and update package managers
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
       - name: Validate release tag
         run: |
           tag="${GITHUB_REF_NAME}"
-          if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "Release tag must match vMAJOR.MINOR.PATCH(-prerelease): $tag" >&2
+          if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Release tag must match vMAJOR.MINOR.PATCH: $tag" >&2
             exit 1
           fi
           git fetch origin main --quiet
@@ -44,9 +48,13 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
+      - name: Verify module files
+        run: |
+          go mod verify
+          go mod tidy -diff
       - run: go vet ./...
       - run: go test -race ./...
-      - uses: goreleaser/goreleaser-action@v7
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: "v2.20.7"
@@ -55,3 +63,59 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      - name: Attest build artifacts
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.apk
+            dist/checksums.txt
+
+  verify:
+    name: Verify published release
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download and verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p verify
+          gh release download "$TAG" --dir verify
+          (cd verify && sha256sum -c checksums.txt)
+          tmp="$(mktemp -d)"
+          tar -xzf "verify/opencode-kit_${TAG#v}_linux_amd64.tar.gz" -C "$tmp"
+          test "$("$tmp/opencode-kit" --version)" = "${TAG#v}"
+      - name: Verify bootstrap installer
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          tmp="$(mktemp -d)"
+          OPENCODE_KIT_INSTALL_DIR="$tmp/bin" sh install.sh --version "$TAG"
+          test "$("$tmp/bin/opencode-kit" --version)" = "${TAG#v}"
+      - name: Verify go install
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          tmp="$(mktemp -d)"
+          for attempt in 1 2 3 4 5; do
+            if GOBIN="$tmp/bin" go install "github.com/cggherasim/opencode-kit/cmd/opencode-kit@${TAG}" &&
+              test "$("$tmp/bin/opencode-kit" --version)" = "${TAG#v}"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              exit 1
+            fi
+            sleep 10
+          done

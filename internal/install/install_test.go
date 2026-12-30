@@ -125,7 +125,7 @@ func TestFreshInstallAndDoctor(t *testing.T) {
 			t.Fatalf("entry not ok: %#v", entry)
 		}
 	}
-	doctor, err := DoctorProfile(DoctorOptions{Env: env})
+	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,12 +396,12 @@ func TestDoctorSchemaAndBrokenState(t *testing.T) {
 		t.Fatal(err)
 	}
 	validSchema := loadedSchemaForTest(map[string]any{"type": "object"})
-	okDoctor, err := DoctorProfile(DoctorOptions{Env: env, Schema: validSchema, SchemaLabel: "fixture"})
+	okDoctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t), Schema: validSchema, SchemaLabel: "fixture"})
 	if err != nil || !okDoctor.OK {
 		t.Fatalf("expected doctor ok: %#v %v", okDoctor, err)
 	}
 	failSchema := loadedSchemaForTest(map[string]any{"type": "object", "required": []any{"definitelyMissing"}})
-	failDoctor, err := DoctorProfile(DoctorOptions{Env: env, Schema: failSchema, SchemaLabel: "fixture"})
+	failDoctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t), Schema: failSchema, SchemaLabel: "fixture"})
 	if err != nil || failDoctor.OK {
 		t.Fatalf("expected schema failure: %#v %v", failDoctor, err)
 	}
@@ -412,7 +412,7 @@ func TestDoctorSchemaAndBrokenState(t *testing.T) {
 	if len(broken.Issues) == 0 {
 		t.Fatal("expected status issue")
 	}
-	doctor, _ := DoctorProfile(DoctorOptions{Env: env})
+	doctor, _ := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if doctor.OK {
 		t.Fatal("expected doctor failure")
 	}
@@ -423,7 +423,7 @@ func TestDoctorSchemaAndBrokenState(t *testing.T) {
 	if err := os.WriteFile(source, []byte("{ invalid"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doctor, _ = DoctorProfile(DoctorOptions{Env: env})
+	doctor, _ = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if doctor.OK {
 		t.Fatal("expected invalid JSON doctor failure")
 	}
@@ -435,5 +435,86 @@ func TestDoctorSchemaAndBrokenState(t *testing.T) {
 	}
 	if !foundJSONCheck {
 		t.Fatalf("config JSON check missing: %#v", doctor.Checks)
+	}
+}
+
+func TestDoctorDetectsManagedDriftAndUnknownProfile(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	managedFile := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	if err := os.WriteFile(managedFile, []byte("modified\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || doctor.OK {
+		t.Fatalf("expected managed content failure: %#v %v", doctor, err)
+	}
+	foundManaged := false
+	for _, check := range doctor.Checks {
+		if check.Name == "managed content" && !check.OK {
+			foundManaged = true
+		}
+	}
+	if !foundManaged {
+		t.Fatalf("managed content check missing: %#v", doctor.Checks)
+	}
+
+	// Rewrite state to reference a profile no longer shipped by the binary.
+	stateData, err := os.ReadFile(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state State
+	if err := json.Unmarshal(stateData, &state); err != nil {
+		t.Fatal(err)
+	}
+	state.Profile = "legacy-unknown"
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.StateFile, encoded, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || doctor.OK {
+		t.Fatalf("expected unknown profile failure: %#v %v", doctor, err)
+	}
+	foundProfile := false
+	for _, check := range doctor.Checks {
+		if check.Name == "profile" && !check.OK {
+			foundProfile = true
+		}
+	}
+	if !foundProfile {
+		t.Fatalf("profile check missing: %#v", doctor.Checks)
+	}
+}
+
+func TestMalformedStateRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{name: "invalid JSON", content: "{ invalid"},
+		{name: "missing required fields", content: `{"version":1}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, env, paths := setup(t)
+			if err := os.MkdirAll(filepath.Dir(paths.StateFile), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(paths.StateFile, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := StatusProfile(env, ""); err == nil {
+				t.Fatal("expected status error")
+			}
+			if _, err := InstallProfile(optionsFor(t, env, "default")); err == nil {
+				t.Fatal("expected install error")
+			}
+		})
 	}
 }

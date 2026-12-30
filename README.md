@@ -11,7 +11,7 @@ configuration stay healthy.
 
 [![CI](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.26.12%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 
 ## Install
 
@@ -52,9 +52,14 @@ GitHub Releases contain binaries and packages for:
 
 - Linux: amd64, arm64 (`.tar.gz`, `.deb`, `.rpm`, `.apk`)
 - macOS: amd64, arm64 (`.tar.gz`)
-- Windows: amd64 (`.zip`)
+- Windows: amd64, arm64 (`.zip`)
 
-Every archive is covered by `checksums.txt`.
+Every archive is covered by `checksums.txt`, and published release artifacts
+include GitHub build provenance attestations.
+
+Release tags use `vMAJOR.MINOR.PATCH`. Install a specific release with
+`install.sh --version v0.2.0` or
+`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@v0.2.0`.
 
 ## Quick start
 
@@ -205,8 +210,8 @@ modifying any files.
 ## Health checks
 
 `opencode-kit status` reports the active profile, managed tree, link statuses,
-and any issues. `opencode-kit doctor` validates state, managed output, symlinks,
-and config JSON. Add schema validation with:
+and any issues. `opencode-kit doctor` validates state, the selected profile,
+managed output contents, symlinks, and config JSON. Add schema validation with:
 
 ```bash
 opencode-kit doctor --schema
@@ -252,7 +257,7 @@ Use `--assets-dir` when running outside the repository root.
 
 ## Development
 
-Requires Go 1.26 or newer.
+Requires Go 1.26.12 or newer.
 
 ```bash
 gofmt -w .
