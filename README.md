@@ -11,7 +11,7 @@ configuration stay healthy.
 
 [![CI](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/cggherasim/opencode-kit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.26.12%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 
 ## Install
 
@@ -257,7 +257,7 @@ Use `--assets-dir` when running outside the repository root.
 
 ## Development
 
-Requires Go 1.26 or newer.
+Requires Go 1.26.12 or newer.
 
 ```bash
 gofmt -w .

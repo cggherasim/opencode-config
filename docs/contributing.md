@@ -2,7 +2,7 @@
 
 ## Development setup
 
-Requires Go 1.26 or newer.
+Requires Go 1.26.12 or newer.
 
 ```bash
 gofmt -w .
