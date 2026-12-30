@@ -1,8 +1,9 @@
 # CLI reference
 
-All commands accept `--help`. `--version` prints the release tag version for
-release builds, the Go module version for `go install ...@vX.Y.Z`, or `dev` for
-local builds.
+All commands accept `--help` and print command-specific options. Commands that
+do not take positional arguments reject unexpected values. `--version` prints
+the release tag version for release builds, the Go module version for
+`go install ...@vX.Y.Z`, or `dev` for local builds.
 
 ## `install [profile]`
 
@@ -48,7 +49,9 @@ Options: `--dry-run`, `--restart-service`, `--config-dir DIR`.
 
 ## `doctor`
 
-Validate state, managed tree, owned symlinks, and config JSON.
+Validate state, the recorded profile, managed tree contents, owned symlinks,
+and config JSON. The managed tree must match what the current binary renders
+for the installed profile.
 
 Options:
 

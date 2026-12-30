@@ -52,9 +52,15 @@ GitHub Releases contain binaries and packages for:
 
 - Linux: amd64, arm64 (`.tar.gz`, `.deb`, `.rpm`, `.apk`)
 - macOS: amd64, arm64 (`.tar.gz`)
-- Windows: amd64 (`.zip`)
+- Windows: amd64, arm64 (`.zip`)
 
-Every archive is covered by `checksums.txt`.
+Every archive is covered by `checksums.txt`, and published release artifacts
+include GitHub build provenance attestations.
+
+Prerelease tags such as `v0.2.0-alpha.1` are published as GitHub prereleases and
+are not promoted to Homebrew or Scoop. Install a specific prerelease with
+`install.sh --version v0.2.0-alpha.1` or
+`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@v0.2.0-alpha.1`.
 
 ## Quick start
 
@@ -205,8 +211,8 @@ modifying any files.
 ## Health checks
 
 `opencode-kit status` reports the active profile, managed tree, link statuses,
-and any issues. `opencode-kit doctor` validates state, managed output, symlinks,
-and config JSON. Add schema validation with:
+and any issues. `opencode-kit doctor` validates state, the selected profile,
+managed output contents, symlinks, and config JSON. Add schema validation with:
 
 ```bash
 opencode-kit doctor --schema

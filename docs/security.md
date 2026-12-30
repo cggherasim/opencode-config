@@ -27,6 +27,13 @@ The CLI:
 - validates links and config parsing before/after install;
 - runs `opencode service restart` without a shell when requested.
 
+## Release integrity
+
+Release archives and packages are published with `checksums.txt`, and GitHub
+artifact attestations are generated for release assets. `install.sh` verifies
+the archive SHA-256 checksum before extracting or installing the binary. Pin a
+specific `--version` tag when reproducible installs matter.
+
 ## Secrets
 
 Never commit API keys, tokens, cookies, private keys, environment files, or

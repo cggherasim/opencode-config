@@ -90,5 +90,7 @@ the swap succeeds.
 
 After installation, links must point to the managed tree and the rendered
 `opencode.json` must parse. `status` and `doctor` re-check state, links, targets,
-and config parsing; optional schema validation uses the OpenCode JSON schema and
+and config parsing. `doctor` also verifies that the recorded profile exists in
+the binary and that the managed tree contents and modes match the current
+profile output. Optional schema validation uses the OpenCode JSON schema and
 resolves external `$ref` schemas such as `models.dev`.

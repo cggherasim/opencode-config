@@ -6,15 +6,22 @@ Requires Go 1.26 or newer.
 
 ```bash
 gofmt -w .
+go mod verify
+go mod tidy -diff
 go vet ./...
 go test ./...
 go build ./...
+govulncheck ./...
+shellcheck install.sh
 goreleaser check
 goreleaser release --snapshot --clean --skip=publish
 ```
 
-Tests use temporary XDG directories and do not touch your real OpenCode
-configuration.
+`govulncheck` is available with
+`go install golang.org/x/vuln/cmd/govulncheck@v1.11.0`. Tests use temporary XDG
+directories and do not touch your real OpenCode configuration. The test suite
+also exercises `install.sh` against a local HTTP release fixture, including
+checksum verification and the `wget` fallback.
 
 ## Adding or changing components
 
@@ -51,32 +58,46 @@ Do not edit `snapshotFiles` in the manifest by hand.
 
 Releases are built and published by GoReleaser from `v*` tags.
 
-Before the first release:
+One-time repository setup:
 
-1. Create `cggherasim/homebrew-tap` with a `Casks/` directory.
+1. Create `cggherasim/homebrew-tap`.
 2. Create `cggherasim/scoop-bucket`.
 3. Add repository secrets:
    - `HOMEBREW_TAP_TOKEN` with write access to `homebrew-tap`
    - `SCOOP_BUCKET_TOKEN` with write access to `scoop-bucket`
-4. Tag and push from a commit on `main`:
+
+Tag and push from a commit on `main`:
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0-alpha.1
+git push origin v0.2.0-alpha.1
 ```
 
 The version comes from the Git tag via GoReleaser ldflags; no source version
 constant needs to be edited. Local builds report `dev` unless built with an
 explicit ldflags version or installed with `go install ...@vX.Y.Z`.
 
+Prerelease tags such as `v0.2.0-alpha.1` are marked as GitHub prereleases and do
+not update the Homebrew tap, Scoop bucket, or GitHub "latest" release. Stable
+tags publish to all configured channels.
+
 The release workflow:
 
-- validates the `vMAJOR.MINOR.PATCH` tag format and that the tag points to a commit on `main`
-- runs `gofmt`, `go vet`, and `go test -race ./...`
-- builds cross-platform archives and `.deb`/`.rpm`/`.apk` packages
-- generates checksums
-- publishes a GitHub Release
-- updates the Homebrew tap cask and Scoop manifest
+- validates the `vMAJOR.MINOR.PATCH(-prerelease)` tag format and that the tag points to a commit on `main`
+- runs formatting, module verification, `go vet`, and `go test -race ./...`
+- builds cross-platform archives and `.deb`/`.rpm`/`.apk` packages with checksums
+- publishes a GitHub Release with grouped changelog entries and install instructions
+- updates the Homebrew tap cask and Scoop manifest for stable releases
+- attests build provenance for release artifacts
+- verifies published checksums, the archive binary, `install.sh`, and `go install`
+
+The GoReleaser binary is deliberately pinned to a known-good version in both
+`.github/workflows/ci.yml` and `.github/workflows/release.yml`. When upgrading
+it, update both files together and run `goreleaser check` plus a snapshot
+release locally.
+
+For releases with breaking changes, edit the published release notes to add
+upgrade or migration instructions.
 
 Publishing to additional channels such as Winget, AUR, or Chocolatey is a
 manual follow-up and requires the relevant external submission process.

@@ -1,6 +1,6 @@
 module github.com/cggherasim/opencode-kit
 
-go 1.26
+go 1.26.0
 
 require (
 	github.com/dlclark/regexp2 v1.12.0
@@ -8,4 +8,4 @@ require (
 	github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af
 )
 
-require golang.org/x/text v0.14.0 // indirect
+require golang.org/x/text v0.45.0 // indirect
