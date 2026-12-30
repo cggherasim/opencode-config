@@ -1,0 +1,580 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/cggherasim/opencode-kit/internal/assets"
+	"github.com/cggherasim/opencode-kit/internal/drift"
+	"github.com/cggherasim/opencode-kit/internal/install"
+	"github.com/cggherasim/opencode-kit/internal/jsonc"
+	"github.com/cggherasim/opencode-kit/internal/schema"
+)
+
+type Options struct {
+	Assets  fs.FS
+	Version string
+	Env     install.Env
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+type flagType int
+
+const (
+	flagBoolean flagType = iota
+	flagString
+)
+
+type parsedArgs struct {
+	positionals []string
+	flags       map[string]any
+}
+
+const helpText = `opencode-kit — composable OpenCode profiles and managed configuration
+
+Usage:
+  opencode-kit <command> [options]
+
+Commands:
+  install [profile]     Resolve and install a profile (default: default)
+  profiles              List available profiles
+  build <profile>       Render a profile config or write its full tree
+  status                Show the active installation and link health
+  refresh               Re-render and relink the active profile
+  doctor                Validate the active installation and config
+  uninstall             Remove symlinks owned by opencode-kit
+  drift                 Check skill override snapshots against upstream copies
+
+Install options:
+  --force               Back up and replace conflicting paths
+  --dry-run             Show planned actions without changing files
+  --restart-service     Run opencode service restart after installing
+  --config-dir DIR      Use a custom OpenCode config directory
+
+Build options:
+  --out DIR             Write the resolved tree instead of printing JSON
+
+Doctor options:
+  --schema              Validate against https://opencode.ai/config.json
+  --schema-file PATH    Validate against a local JSON schema file
+  --json                Print machine-readable JSON
+
+Drift options:
+  --record              Record current upstream hashes into the manifest
+  --upstream-dir DIR    Directory containing upstream copies (default: ~/.agents/skills)
+  --assets-dir DIR      Repository/assets directory (default: current directory)
+  --quiet               Suppress the success message
+
+Global options:
+  --help, -h            Show this help
+  --version, -v         Show the package version
+`
+
+func parseFlags(args []string, spec map[string]flagType) (parsedArgs, error) {
+	result := parsedArgs{flags: map[string]any{}}
+	index := 0
+	for index < len(args) {
+		arg := args[index]
+		if arg == "--" {
+			result.positionals = append(result.positionals, args[index+1:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "--") {
+			body := strings.TrimPrefix(arg, "--")
+			name := body
+			value := ""
+			hasValue := false
+			if equals := strings.IndexByte(body, '='); equals >= 0 {
+				name = body[:equals]
+				value = body[equals+1:]
+				hasValue = true
+			}
+			kind, ok := spec[name]
+			if !ok {
+				return parsedArgs{}, fmt.Errorf("unknown option: --%s", name)
+			}
+			if kind == flagBoolean {
+				if hasValue {
+					return parsedArgs{}, fmt.Errorf("option --%s does not take a value", name)
+				}
+				result.flags[name] = true
+				index++
+				continue
+			}
+			if !hasValue {
+				index++
+				if index >= len(args) {
+					return parsedArgs{}, fmt.Errorf("option --%s requires a value", name)
+				}
+				value = args[index]
+			}
+			if value == "" {
+				return parsedArgs{}, fmt.Errorf("option --%s requires a value", name)
+			}
+			result.flags[name] = value
+			index++
+			continue
+		}
+		if arg == "-h" {
+			result.flags["help"] = true
+			index++
+			continue
+		}
+		if arg == "-v" {
+			result.flags["version"] = true
+			index++
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			return parsedArgs{}, fmt.Errorf("unknown option: %s", arg)
+		}
+		result.positionals = append(result.positionals, arg)
+		index++
+	}
+	return result, nil
+}
+
+func stringFlag(flags map[string]any, name string) string {
+	if value, ok := flags[name].(string); ok {
+		return value
+	}
+	return ""
+}
+
+func boolFlag(flags map[string]any, name string) bool {
+	value, ok := flags[name].(bool)
+	return ok && value
+}
+
+func writeLines(writer io.Writer, messages []string) {
+	for _, message := range messages {
+		fmt.Fprintln(writer, message)
+	}
+}
+
+func printJSON(writer io.Writer, value any) error {
+	output, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(writer, string(output))
+	return err
+}
+
+func importKit(options Options) (Options, error) {
+	if options.Assets == nil {
+		return Options{}, fmt.Errorf("assets filesystem is required")
+	}
+	if options.Env == nil {
+		options.Env = install.EnvFromOS()
+	}
+	if options.Stdout == nil {
+		options.Stdout = os.Stdout
+	}
+	if options.Stderr == nil {
+		options.Stderr = os.Stderr
+	}
+	return options, nil
+}
+
+func runInstall(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	if len(parsed.positionals) > 1 {
+		return fmt.Errorf("install accepts at most one profile name")
+	}
+	profile := "default"
+	if len(parsed.positionals) == 1 {
+		profile = parsed.positionals[0]
+	}
+	result, err := install.InstallProfile(install.InstallOptions{
+		Profile:        profile,
+		Force:          boolFlag(parsed.flags, "force"),
+		DryRun:         boolFlag(parsed.flags, "dry-run"),
+		RestartService: boolFlag(parsed.flags, "restart-service"),
+		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
+		Assets:         options.Assets,
+		Env:            options.Env,
+		Version:        options.Version,
+	})
+	if err != nil {
+		return err
+	}
+	writeLines(options.Stdout, result.Messages)
+	return nil
+}
+
+func runProfiles(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{"json": flagBoolean, "help": flagBoolean})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	profiles, err := assets.ListProfiles(options.Assets)
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		return printJSON(options.Stdout, profiles)
+	}
+	for _, profile := range profiles {
+		inheritance := ""
+		if profile.Extends != "" {
+			inheritance = fmt.Sprintf(" (extends %s)", profile.Extends)
+		}
+		fmt.Fprintf(options.Stdout, "%s%s\n", profile.Name, inheritance)
+		if profile.Description != "" {
+			fmt.Fprintf(options.Stdout, "  %s\n", profile.Description)
+		}
+		if len(profile.Components) > 0 {
+			fmt.Fprintf(options.Stdout, "  components: %s\n", strings.Join(profile.Components, ", "))
+		}
+	}
+	return nil
+}
+
+func runBuild(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{"out": flagString, "help": flagBoolean})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	if len(parsed.positionals) != 1 {
+		return fmt.Errorf("usage: opencode-kit build <profile> [--out DIR]")
+	}
+	resolved, err := assets.ResolveProfile(options.Assets, parsed.positionals[0])
+	if err != nil {
+		return err
+	}
+	out := stringFlag(parsed.flags, "out")
+	if out == "" {
+		data, err := jsonc.Stringify(resolved.Config)
+		if err != nil {
+			return err
+		}
+		_, err = options.Stdout.Write(data)
+		return err
+	}
+	outDir, err := filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(outDir); err == nil {
+		if !info.IsDir() {
+			return fmt.Errorf("output path exists and is not a directory: %s", outDir)
+		}
+		entries, err := os.ReadDir(outDir)
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			return fmt.Errorf("output directory is not empty: %s", outDir)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := install.WriteResolvedProfile(resolved, outDir); err != nil {
+		return err
+	}
+	fmt.Fprintf(options.Stdout, "Built profile %q in %s\n", resolved.Profile, outDir)
+	return nil
+}
+
+func runStatus(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{"json": flagBoolean, "config-dir": flagString, "help": flagBoolean})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	result, err := install.StatusProfile(options.Env, stringFlag(parsed.flags, "config-dir"))
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		if err := printJSON(options.Stdout, result); err != nil {
+			return err
+		}
+	} else if !result.Installed {
+		fmt.Fprintln(options.Stdout, "Not installed.")
+	} else {
+		fmt.Fprintf(options.Stdout, "Profile: %s\n", result.Profile)
+		fmt.Fprintf(options.Stdout, "Managed tree: %s\n", result.OutputDir)
+		fmt.Fprintf(options.Stdout, "Updated: %s\n", result.UpdatedAt)
+		for _, entry := range result.Entries {
+			mark := "FAIL"
+			if entry.Status == "ok" {
+				mark = "ok"
+			}
+			fmt.Fprintf(options.Stdout, "  %s  %s -> %s\n", mark, entry.Entry, entry.Target)
+		}
+		for _, issue := range result.Issues {
+			fmt.Fprintf(options.Stdout, "Issue: %s\n", issue)
+		}
+	}
+	if !result.Installed || len(result.Issues) > 0 {
+		return &exitError{code: 1}
+	}
+	return nil
+}
+
+type exitError struct{ code int }
+
+func (e *exitError) Error() string { return "" }
+
+func runRefresh(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	result, err := install.RefreshProfile(install.RefreshOptions{
+		DryRun:         boolFlag(parsed.flags, "dry-run"),
+		RestartService: boolFlag(parsed.flags, "restart-service"),
+		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
+		Assets:         options.Assets,
+		Env:            options.Env,
+		Version:        options.Version,
+	})
+	if err != nil {
+		return err
+	}
+	writeLines(options.Stdout, result.Messages)
+	return nil
+}
+
+func runDoctor(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	schemaFlag := boolFlag(parsed.flags, "schema")
+	schemaFile := stringFlag(parsed.flags, "schema-file")
+	if schemaFlag && schemaFile != "" {
+		return fmt.Errorf("use either --schema or --schema-file, not both")
+	}
+	var loadedSchema *schema.LoadedSchema
+	var schemaLabel string
+	if schemaFlag || schemaFile != "" {
+		source := schemaFile
+		if schemaFlag {
+			source = "https://opencode.ai/config.json"
+		}
+		loaded, err := schema.Load(source)
+		if err != nil {
+			return err
+		}
+		loadedSchema = loaded
+		schemaLabel = source
+		if schemaFile != "" {
+			abs, err := filepath.Abs(schemaFile)
+			if err == nil {
+				schemaLabel = abs
+			}
+		}
+	}
+	result, err := install.DoctorProfile(install.DoctorOptions{
+		ConfigDir:   stringFlag(parsed.flags, "config-dir"),
+		Env:         options.Env,
+		Schema:      loadedSchema,
+		SchemaLabel: schemaLabel,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		if err := printJSON(options.Stdout, result); err != nil {
+			return err
+		}
+	} else {
+		for _, check := range result.Checks {
+			status := "ok"
+			if !check.OK {
+				status = "FAIL"
+			}
+			if check.Detail != "" {
+				fmt.Fprintf(options.Stdout, "%s  %s: %s\n", status, check.Name, check.Detail)
+			} else {
+				fmt.Fprintf(options.Stdout, "%s  %s\n", status, check.Name)
+			}
+		}
+	}
+	if !result.OK {
+		return &exitError{code: 1}
+	}
+	return nil
+}
+
+func runUninstall(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{"dry-run": flagBoolean, "config-dir": flagString, "help": flagBoolean})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	messages, _, err := install.UninstallProfile(install.UninstallOptions{
+		DryRun:    boolFlag(parsed.flags, "dry-run"),
+		ConfigDir: stringFlag(parsed.flags, "config-dir"),
+		Env:       options.Env,
+	})
+	if err != nil {
+		return err
+	}
+	writeLines(options.Stdout, messages)
+	return nil
+}
+
+func runDrift(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"record": flagBoolean, "quiet": flagBoolean, "upstream-dir": flagString, "assets-dir": flagString, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		fmt.Fprint(options.Stdout, helpText)
+		return nil
+	}
+	assetsDir := stringFlag(parsed.flags, "assets-dir")
+	if assetsDir == "" {
+		assetsDir = "."
+	}
+	assetsDir, err = filepath.Abs(assetsDir)
+	if err != nil {
+		return err
+	}
+	upstreamDir := stringFlag(parsed.flags, "upstream-dir")
+	if upstreamDir == "" {
+		home := options.Env["HOME"]
+		if home == "" || !filepath.IsAbs(home) {
+			home, err = os.UserHomeDir()
+			if err != nil {
+				return err
+			}
+		}
+		upstreamDir = filepath.Join(home, ".agents", "skills")
+	} else {
+		upstreamDir, err = filepath.Abs(upstreamDir)
+		if err != nil {
+			return err
+		}
+	}
+	result, err := drift.Check(assetsDir, upstreamDir, boolFlag(parsed.flags, "record"), boolFlag(parsed.flags, "quiet"))
+	if err != nil {
+		return err
+	}
+	for _, skill := range result.Drift {
+		fmt.Fprintf(options.Stdout, "DRIFT: %s\n", skill.Name)
+		for _, item := range skill.Missing {
+			fmt.Fprintf(options.Stdout, "  missing from upstream: %s\n", item)
+		}
+		for _, item := range skill.Added {
+			fmt.Fprintf(options.Stdout, "  added upstream: %s\n", item)
+		}
+		for _, item := range skill.Changed {
+			fmt.Fprintf(options.Stdout, "  changed upstream: %s\n", item)
+		}
+	}
+	writeLines(options.Stdout, result.Messages)
+	if !result.OK {
+		return &exitError{code: 1}
+	}
+	return nil
+}
+
+func Run(args []string, options Options) int {
+	prepared, err := importKit(options)
+	if err != nil {
+		fmt.Fprintf(options.Stderr, "ERROR: %s\n", err)
+		return 1
+	}
+	options = prepared
+	if len(args) == 0 {
+		fmt.Fprint(options.Stdout, helpText)
+		return 1
+	}
+	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+		fmt.Fprint(options.Stdout, helpText)
+		return 0
+	}
+	if args[0] == "--version" || args[0] == "-v" {
+		fmt.Fprintln(options.Stdout, options.Version)
+		return 0
+	}
+	var runErr error
+	switch args[0] {
+	case "install":
+		runErr = runInstall(args[1:], options)
+	case "profiles":
+		runErr = runProfiles(args[1:], options)
+	case "build":
+		runErr = runBuild(args[1:], options)
+	case "status":
+		runErr = runStatus(args[1:], options)
+	case "refresh":
+		runErr = runRefresh(args[1:], options)
+	case "doctor":
+		runErr = runDoctor(args[1:], options)
+	case "uninstall":
+		runErr = runUninstall(args[1:], options)
+	case "drift":
+		runErr = runDrift(args[1:], options)
+	default:
+		runErr = fmt.Errorf("unknown command: %s", args[0])
+	}
+	if runErr != nil {
+		var exit *exitError
+		if errors.As(runErr, &exit) {
+			return exit.code
+		}
+		fmt.Fprintf(options.Stderr, "ERROR: %s\n", runErr)
+		return 1
+	}
+	return 0
+}
+
+func SortedKeys(values map[string]any) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}

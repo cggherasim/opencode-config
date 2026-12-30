@@ -1,0 +1,814 @@
+package install
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/cggherasim/opencode-kit/internal/assets"
+	"github.com/cggherasim/opencode-kit/internal/jsonc"
+	"github.com/cggherasim/opencode-kit/internal/schema"
+)
+
+type StateLink struct {
+	Source    string `json:"source"`
+	Target    string `json:"target"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type State struct {
+	Version        int                  `json:"version"`
+	Profile        string               `json:"profile"`
+	OutputDir      string               `json:"outputDir"`
+	PackageVersion string               `json:"packageVersion"`
+	InstalledAt    string               `json:"installedAt"`
+	UpdatedAt      string               `json:"updatedAt"`
+	Links          map[string]StateLink `json:"links"`
+}
+
+type InstallOptions struct {
+	Profile        string
+	Force          bool
+	DryRun         bool
+	RestartService bool
+	ConfigDir      string
+	Assets         fs.FS
+	Env            Env
+	Version        string
+}
+
+type InstallResult struct {
+	Messages  []string
+	OutputDir string
+	ConfigDir string
+}
+
+type RefreshOptions struct {
+	DryRun         bool
+	RestartService bool
+	ConfigDir      string
+	Assets         fs.FS
+	Env            Env
+	Version        string
+}
+
+type actionKind int
+
+const (
+	actionUnchanged actionKind = iota
+	actionLink
+	actionReplaceOwned
+	actionBackupLink
+	actionRemoveOwned
+	actionSkipRemove
+)
+
+type planAction struct {
+	kind   actionKind
+	entry  string
+	source string
+	target string
+	backup string
+	reason string
+}
+
+func lstat(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return info, err
+}
+
+func readlink(path string) (string, bool) {
+	value, err := os.Readlink(path)
+	if err != nil {
+		return "", false
+	}
+	return value, true
+}
+
+func timestampSlug() string {
+	return time.Now().UTC().Format("20060102T150405Z")
+}
+
+func uniqueBackupPath(target string) string {
+	base := target + ".bak." + timestampSlug()
+	candidate := base
+	for index := 1; ; index++ {
+		if info, err := lstat(candidate); err == nil && info == nil {
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s.%d", base, index)
+	}
+}
+
+func readState(stateFile string) (*State, error) {
+	data, err := os.ReadFile(stateFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var state State
+	if err := json.Unmarshal(data, &state); err != nil {
+		return nil, fmt.Errorf("invalid state file %s: %w", stateFile, err)
+	}
+	if state.Version != 1 || state.Profile == "" || state.OutputDir == "" || state.Links == nil {
+		return nil, fmt.Errorf("invalid state file %s: missing required fields", stateFile)
+	}
+	return &state, nil
+}
+
+func writeState(stateFile string, state State) error {
+	if err := os.MkdirAll(filepath.Dir(stateFile), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	temporary := fmt.Sprintf("%s.tmp-%d-%d", stateFile, os.Getpid(), time.Now().UnixNano())
+	if err := os.WriteFile(temporary, append(data, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(temporary, stateFile)
+}
+
+func WriteResolvedProfile(resolved assets.ResolvedProfile, outDir string) error {
+	root, err := filepath.Abs(outDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	configData, err := jsonc.Stringify(resolved.Config)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "opencode.json"), configData, 0o644); err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(resolved.Files))
+	for key := range resolved.Files {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, relative := range keys {
+		file := resolved.Files[relative]
+		destination := filepath.Join(root, filepath.FromSlash(relative))
+		relCheck, err := filepath.Rel(root, destination)
+		if err != nil || strings.HasPrefix(relCheck, "..") || filepath.IsAbs(relCheck) {
+			return fmt.Errorf("resolved file escapes output directory: %s", relative)
+		}
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(destination, file.Data, file.Mode); err != nil {
+			return err
+		}
+		if err := os.Chmod(destination, file.Mode); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func swapOutputDir(staging, outputDir string) error {
+	var oldDir string
+	if info, err := lstat(outputDir); err != nil {
+		return err
+	} else if info != nil {
+		oldDir = filepath.Join(filepath.Dir(outputDir), fmt.Sprintf(".old-%s-%d-%d", filepath.Base(outputDir), os.Getpid(), time.Now().UnixNano()))
+		if err := os.Rename(outputDir, oldDir); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(staging, outputDir); err != nil {
+		if oldDir != "" {
+			_ = os.Rename(oldDir, outputDir)
+		}
+		return err
+	}
+	if oldDir != "" {
+		if err := os.RemoveAll(oldDir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lookPath(name string, env Env) (string, error) {
+	pathValue := env["PATH"]
+	if pathValue == "" {
+		return "", exec.ErrNotFound
+	}
+	for _, dir := range filepath.SplitList(pathValue) {
+		if dir == "" {
+			dir = "."
+		}
+		candidate := filepath.Join(dir, name)
+		info, err := os.Stat(candidate)
+		if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return candidate, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
+
+func runServiceRestart(env Env, messages *[]string) error {
+	binary, err := lookPath("opencode", env)
+	if errors.Is(err, exec.ErrNotFound) {
+		*messages = append(*messages, "opencode was not found on PATH; restart OpenCode manually to load the updated configuration.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	command := exec.Command(binary, "service", "restart")
+	command.Env = env.List()
+	output, err := command.CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(output))
+		if detail == "" {
+			return fmt.Errorf("opencode service restart failed: %w", err)
+		}
+		return fmt.Errorf("opencode service restart failed: %s", detail)
+	}
+	*messages = append(*messages, "Restarted OpenCode's shared background service.")
+	return nil
+}
+
+func validateInstalledLinks(paths Paths, entries []string, outputDir string) error {
+	for _, entry := range entries {
+		target := filepath.Join(paths.ConfigDir, entry)
+		source := filepath.Join(outputDir, entry)
+		info, err := lstat(target)
+		if err != nil {
+			return err
+		}
+		if info == nil || info.Mode()&os.ModeSymlink == 0 {
+			return fmt.Errorf("validation failed: %s is not a symlink", target)
+		}
+		if actual, ok := readlink(target); !ok || actual != source {
+			return fmt.Errorf("validation failed: %s does not point to %s", target, source)
+		}
+		if _, err := os.Stat(source); err != nil {
+			return fmt.Errorf("validation failed: target missing for %s", target)
+		}
+	}
+	configPath := filepath.Join(paths.ConfigDir, "opencode.json")
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	if _, err := jsonc.Parse(data, "resolved config "+configPath); err != nil {
+		return err
+	}
+	return nil
+}
+
+func buildPlan(paths Paths, resolved assets.ResolvedProfile, outputDir string, previous *State, force bool) (actions []planAction, conflicts []string, entries []string) {
+	entries = assets.TopLevelEntries(resolved)
+	previousLinks := map[string]StateLink{}
+	if previous != nil {
+		previousLinks = previous.Links
+	}
+	present := map[string]bool{}
+	for _, entry := range entries {
+		present[entry] = true
+		source := filepath.Join(outputDir, entry)
+		target := filepath.Join(paths.ConfigDir, entry)
+		info, err := lstat(target)
+		if err != nil {
+			conflicts = append(conflicts, err.Error())
+			continue
+		}
+		if info == nil {
+			actions = append(actions, planAction{kind: actionLink, entry: entry, source: source, target: target})
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			current, _ := readlink(target)
+			if current == source {
+				actions = append(actions, planAction{kind: actionUnchanged, entry: entry, source: source, target: target})
+			} else if previousLink, ok := previousLinks[entry]; ok && current == previousLink.Source {
+				actions = append(actions, planAction{kind: actionReplaceOwned, entry: entry, source: source, target: target})
+			} else if force {
+				actions = append(actions, planAction{kind: actionBackupLink, entry: entry, source: source, target: target, backup: uniqueBackupPath(target)})
+			} else {
+				conflicts = append(conflicts, fmt.Sprintf("%s exists and is not the expected symlink", target))
+			}
+			continue
+		}
+		if force {
+			actions = append(actions, planAction{kind: actionBackupLink, entry: entry, source: source, target: target, backup: uniqueBackupPath(target)})
+		} else {
+			conflicts = append(conflicts, fmt.Sprintf("%s exists and is not a symlink", target))
+		}
+	}
+
+	previousKeys := make([]string, 0, len(previousLinks))
+	for entry := range previousLinks {
+		previousKeys = append(previousKeys, entry)
+	}
+	sort.Strings(previousKeys)
+	for _, entry := range previousKeys {
+		if present[entry] {
+			continue
+		}
+		link := previousLinks[entry]
+		info, err := lstat(link.Target)
+		if err != nil {
+			conflicts = append(conflicts, err.Error())
+			continue
+		}
+		if info == nil {
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if current, _ := readlink(link.Target); current == link.Source {
+				actions = append(actions, planAction{kind: actionRemoveOwned, entry: entry, source: link.Source, target: link.Target})
+				continue
+			}
+		}
+		actions = append(actions, planAction{kind: actionSkipRemove, entry: entry, source: link.Source, target: link.Target, reason: "path is no longer an opencode-kit owned symlink"})
+	}
+	return actions, conflicts, entries
+}
+
+func describeAction(action planAction, dryRun bool) string {
+	switch action.kind {
+	case actionUnchanged:
+		return ""
+	case actionLink:
+		if dryRun {
+			return fmt.Sprintf("Would link %s -> %s", action.target, action.source)
+		}
+		return fmt.Sprintf("Linked %s -> %s", action.target, action.source)
+	case actionReplaceOwned:
+		if dryRun {
+			return fmt.Sprintf("Would replace owned link %s -> %s", action.target, action.source)
+		}
+		return fmt.Sprintf("Replaced owned link %s -> %s", action.target, action.source)
+	case actionBackupLink:
+		if dryRun {
+			return fmt.Sprintf("Would back up %s -> %s and link -> %s", action.target, action.backup, action.source)
+		}
+		return fmt.Sprintf("Backed up %s -> %s and linked -> %s", action.target, action.backup, action.source)
+	case actionRemoveOwned:
+		if dryRun {
+			return fmt.Sprintf("Would remove %s", action.target)
+		}
+		return fmt.Sprintf("Removed %s", action.target)
+	case actionSkipRemove:
+		return fmt.Sprintf("Skipped removing %s (%s)", action.target, action.reason)
+	}
+	return ""
+}
+
+func InstallProfile(options InstallOptions) (InstallResult, error) {
+	if options.Profile == "" {
+		options.Profile = "default"
+	}
+	paths, err := ResolvePaths(options.Env, options.ConfigDir)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	resolved, err := assets.ResolveProfile(options.Assets, options.Profile)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	outputDir := filepath.Join(paths.ProfilesDir, resolved.Profile)
+	previous, err := readState(paths.StateFile)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	actions, conflicts, entries := buildPlan(paths, resolved, outputDir, previous, options.Force)
+	if len(conflicts) > 0 {
+		var lines []string
+		for _, conflict := range conflicts {
+			lines = append(lines, "  - "+conflict)
+		}
+		return InstallResult{}, fmt.Errorf("installation blocked by existing paths:\n%s\nUse --force to back up and replace them.", strings.Join(lines, "\n"))
+	}
+
+	if options.DryRun {
+		var messages []string
+		for _, action := range actions {
+			if message := describeAction(action, true); message != "" {
+				messages = append(messages, message)
+			}
+		}
+		if len(messages) == 0 {
+			messages = append(messages, fmt.Sprintf("Profile %q is already installed and up to date.", resolved.Profile))
+		}
+		if options.RestartService {
+			messages = append(messages, "Would run: opencode service restart")
+		}
+		return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
+	}
+
+	if err := os.MkdirAll(paths.ProfilesDir, 0o755); err != nil {
+		return InstallResult{}, err
+	}
+	staging, err := os.MkdirTemp(paths.ProfilesDir, ".staging-")
+	if err != nil {
+		return InstallResult{}, err
+	}
+	staged := true
+	defer func() {
+		if staged {
+			_ = os.RemoveAll(staging)
+		}
+	}()
+	if err := WriteResolvedProfile(resolved, staging); err != nil {
+		return InstallResult{}, err
+	}
+	if err := swapOutputDir(staging, outputDir); err != nil {
+		return InstallResult{}, err
+	}
+	staged = false
+
+	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {
+		return InstallResult{}, err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	var messages, warnings []string
+	allUnchanged := true
+	for _, action := range actions {
+		if action.kind != actionUnchanged {
+			allUnchanged = false
+		}
+		switch action.kind {
+		case actionUnchanged:
+			continue
+		case actionBackupLink:
+			if err := os.Rename(action.target, action.backup); err != nil {
+				return InstallResult{}, err
+			}
+			if message := describeAction(action, false); message != "" {
+				messages = append(messages, message)
+			}
+			if err := os.Symlink(action.source, action.target); err != nil {
+				return InstallResult{}, err
+			}
+		case actionReplaceOwned:
+			if err := os.Remove(action.target); err != nil {
+				return InstallResult{}, err
+			}
+			if err := os.Symlink(action.source, action.target); err != nil {
+				return InstallResult{}, err
+			}
+			if message := describeAction(action, false); message != "" {
+				messages = append(messages, message)
+			}
+		case actionLink:
+			if err := os.Symlink(action.source, action.target); err != nil {
+				return InstallResult{}, err
+			}
+			if message := describeAction(action, false); message != "" {
+				messages = append(messages, message)
+			}
+		case actionRemoveOwned:
+			if err := os.Remove(action.target); err != nil {
+				return InstallResult{}, err
+			}
+			if message := describeAction(action, false); message != "" {
+				messages = append(messages, message)
+			}
+		case actionSkipRemove:
+			warnings = append(warnings, describeAction(action, false))
+		}
+	}
+	if allUnchanged && len(warnings) == 0 {
+		messages = append(messages, fmt.Sprintf("Profile %q is already installed and up to date.", resolved.Profile))
+	}
+	messages = append(messages, warnings...)
+
+	if err := validateInstalledLinks(paths, entries, outputDir); err != nil {
+		return InstallResult{}, err
+	}
+
+	links := map[string]StateLink{}
+	for _, entry := range entries {
+		links[entry] = StateLink{
+			Source:    filepath.Join(outputDir, entry),
+			Target:    filepath.Join(paths.ConfigDir, entry),
+			UpdatedAt: now,
+		}
+	}
+	installedAt := now
+	if previous != nil && previous.InstalledAt != "" {
+		installedAt = previous.InstalledAt
+	}
+	state := State{
+		Version:        1,
+		Profile:        resolved.Profile,
+		OutputDir:      outputDir,
+		PackageVersion: options.Version,
+		InstalledAt:    installedAt,
+		UpdatedAt:      now,
+		Links:          links,
+	}
+	if err := writeState(paths.StateFile, state); err != nil {
+		return InstallResult{}, err
+	}
+	if options.RestartService {
+		if err := runServiceRestart(options.Env, &messages); err != nil {
+			return InstallResult{}, err
+		}
+	}
+	messages = append(messages, fmt.Sprintf("Installed profile %q.", resolved.Profile))
+	return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
+}
+
+func RefreshProfile(options RefreshOptions) (InstallResult, error) {
+	paths, err := ResolvePaths(options.Env, options.ConfigDir)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	state, err := readState(paths.StateFile)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	if state == nil {
+		return InstallResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install <profile>` first")
+	}
+	return InstallProfile(InstallOptions{
+		Profile:        state.Profile,
+		DryRun:         options.DryRun,
+		RestartService: options.RestartService,
+		ConfigDir:      paths.ConfigDir,
+		Assets:         options.Assets,
+		Env:            options.Env,
+		Version:        options.Version,
+	})
+}
+
+type LinkStatus struct {
+	Entry  string `json:"entry"`
+	Source string `json:"source"`
+	Target string `json:"target"`
+	Status string `json:"status"`
+}
+
+type StatusResult struct {
+	Installed      bool         `json:"installed"`
+	Profile        string       `json:"profile,omitempty"`
+	OutputDir      string       `json:"outputDir,omitempty"`
+	PackageVersion string       `json:"packageVersion,omitempty"`
+	UpdatedAt      string       `json:"updatedAt,omitempty"`
+	Entries        []LinkStatus `json:"entries"`
+	Issues         []string     `json:"issues"`
+}
+
+func StatusProfile(env Env, configDir string) (StatusResult, error) {
+	paths, err := ResolvePaths(env, configDir)
+	if err != nil {
+		return StatusResult{}, err
+	}
+	state, err := readState(paths.StateFile)
+	if err != nil {
+		return StatusResult{}, err
+	}
+	if state == nil {
+		return StatusResult{Entries: []LinkStatus{}, Issues: []string{"opencode-kit is not installed"}}, nil
+	}
+	result := StatusResult{
+		Installed:      true,
+		Profile:        state.Profile,
+		OutputDir:      state.OutputDir,
+		PackageVersion: state.PackageVersion,
+		UpdatedAt:      state.UpdatedAt,
+		Entries:        []LinkStatus{},
+		Issues:         []string{},
+	}
+	if info, err := os.Stat(state.OutputDir); err != nil || !info.IsDir() {
+		result.Issues = append(result.Issues, fmt.Sprintf("Managed output directory is missing: %s", state.OutputDir))
+	}
+	keys := make([]string, 0, len(state.Links))
+	for entry := range state.Links {
+		keys = append(keys, entry)
+	}
+	sort.Strings(keys)
+	for _, entry := range keys {
+		link := state.Links[entry]
+		info, err := lstat(link.Target)
+		if err != nil {
+			return StatusResult{}, err
+		}
+		if info == nil {
+			result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "missing"})
+			result.Issues = append(result.Issues, fmt.Sprintf("Missing link: %s", link.Target))
+			continue
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "wrong-target"})
+			result.Issues = append(result.Issues, fmt.Sprintf("Not a symlink: %s", link.Target))
+			continue
+		}
+		actual, ok := readlink(link.Target)
+		if !ok || actual != link.Source {
+			result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "wrong-target"})
+			result.Issues = append(result.Issues, fmt.Sprintf("Symlink target changed: %s -> %s", link.Target, actual))
+			continue
+		}
+		if _, err := os.Stat(link.Source); err != nil {
+			result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "missing-source"})
+			result.Issues = append(result.Issues, fmt.Sprintf("Managed source missing: %s", link.Source))
+			continue
+		}
+		result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "ok"})
+	}
+	return result, nil
+}
+
+type DoctorOptions struct {
+	ConfigDir   string
+	Env         Env
+	Schema      *schema.LoadedSchema
+	SchemaLabel string
+}
+
+type DoctorCheck struct {
+	Name   string `json:"name"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type DoctorResult struct {
+	OK     bool          `json:"ok"`
+	Checks []DoctorCheck `json:"checks"`
+}
+
+func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
+	paths, err := ResolvePaths(options.Env, options.ConfigDir)
+	if err != nil {
+		return DoctorResult{}, err
+	}
+	var checks []DoctorCheck
+	add := func(name string, ok bool, detail string) {
+		checks = append(checks, DoctorCheck{Name: name, OK: ok, Detail: detail})
+	}
+	state, err := readState(paths.StateFile)
+	if err != nil {
+		add("state file", false, err.Error())
+		return DoctorResult{OK: false, Checks: checks}, nil
+	}
+	if state == nil {
+		add("state file", false, "not installed")
+		return DoctorResult{OK: false, Checks: checks}, nil
+	}
+	add("state file", true, paths.StateFile)
+
+	if info, err := os.Stat(state.OutputDir); err != nil || !info.IsDir() {
+		add("managed tree", false, state.OutputDir)
+	} else {
+		add("managed tree", true, state.OutputDir)
+	}
+
+	keys := make([]string, 0, len(state.Links))
+	for entry := range state.Links {
+		keys = append(keys, entry)
+	}
+	sort.Strings(keys)
+	for _, entry := range keys {
+		link := state.Links[entry]
+		info, err := lstat(link.Target)
+		if err != nil {
+			add("link "+entry, false, err.Error())
+			continue
+		}
+		if info == nil {
+			add("link "+entry, false, fmt.Sprintf("%s is missing", link.Target))
+			continue
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			add("link "+entry, false, fmt.Sprintf("%s is not a symlink", link.Target))
+			continue
+		}
+		actual, ok := readlink(link.Target)
+		if !ok || actual != link.Source {
+			add("link "+entry, false, fmt.Sprintf("%s points to %s", link.Target, actual))
+			continue
+		}
+		if _, err := os.Stat(link.Source); err != nil {
+			add("link "+entry, false, fmt.Sprintf("missing target %s", link.Source))
+			continue
+		}
+		add("link "+entry, true, link.Target)
+	}
+
+	configPath := filepath.Join(state.OutputDir, "opencode.json")
+	if link, ok := state.Links["opencode.json"]; ok {
+		configPath = link.Source
+	}
+	var parsedConfig any
+	if data, err := os.ReadFile(configPath); err != nil {
+		add("config JSON", false, err.Error())
+	} else if value, err := jsonc.Parse(data, configPath); err != nil {
+		add("config JSON", false, err.Error())
+	} else {
+		parsedConfig = value
+		add("config JSON", true, configPath)
+	}
+
+	if options.Schema != nil {
+		label := "config schema"
+		if options.SchemaLabel != "" {
+			label = fmt.Sprintf("config schema (%s)", options.SchemaLabel)
+		}
+		if parsedConfig == nil {
+			add(label, false, "skipped because config JSON could not be parsed")
+		} else if valid, schemaErrors, err := schema.Validate(parsedConfig, options.Schema); err != nil {
+			add(label, false, err.Error())
+		} else if !valid {
+			if len(schemaErrors) > 10 {
+				schemaErrors = schemaErrors[:10]
+			}
+			add(label, false, strings.Join(schemaErrors, "; "))
+		} else {
+			add(label, true, "")
+		}
+	}
+
+	ok := true
+	for _, check := range checks {
+		if !check.OK {
+			ok = false
+		}
+	}
+	return DoctorResult{OK: ok, Checks: checks}, nil
+}
+
+type UninstallOptions struct {
+	DryRun    bool
+	ConfigDir string
+	Env       Env
+}
+
+func UninstallProfile(options UninstallOptions) ([]string, int, error) {
+	paths, err := ResolvePaths(options.Env, options.ConfigDir)
+	if err != nil {
+		return nil, 0, err
+	}
+	state, err := readState(paths.StateFile)
+	if err != nil {
+		return nil, 0, err
+	}
+	if state == nil {
+		return []string{"opencode-kit is not installed."}, 0, nil
+	}
+	var messages []string
+	removed := 0
+	keys := make([]string, 0, len(state.Links))
+	for entry := range state.Links {
+		keys = append(keys, entry)
+	}
+	sort.Strings(keys)
+	for _, entry := range keys {
+		link := state.Links[entry]
+		info, err := lstat(link.Target)
+		if err != nil {
+			return nil, 0, err
+		}
+		if info == nil {
+			messages = append(messages, fmt.Sprintf("Already missing: %s", link.Target))
+			continue
+		}
+		actual, ok := readlink(link.Target)
+		if info.Mode()&os.ModeSymlink == 0 || !ok || actual != link.Source {
+			messages = append(messages, fmt.Sprintf("Skipped %s (%s): no longer an opencode-kit symlink", link.Target, entry))
+			continue
+		}
+		if options.DryRun {
+			messages = append(messages, fmt.Sprintf("Would remove %s", link.Target))
+		} else {
+			if err := os.Remove(link.Target); err != nil {
+				return nil, 0, err
+			}
+			messages = append(messages, fmt.Sprintf("Removed %s", link.Target))
+		}
+		removed++
+	}
+	if options.DryRun {
+		messages = append(messages, "Would remove state file and leave managed profile data in place.")
+	} else {
+		if err := os.Remove(paths.StateFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, 0, err
+		}
+		messages = append(messages, fmt.Sprintf("Removed state file %s", paths.StateFile))
+	}
+	return messages, removed, nil
+}

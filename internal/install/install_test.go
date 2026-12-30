@@ -1,0 +1,439 @@
+package install
+
+import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/cggherasim/opencode-kit/internal/schema"
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Clean(filepath.Join(wd, "..", ".."))
+}
+
+func testAssets(t *testing.T) fs.FS {
+	t.Helper()
+	return os.DirFS(repoRoot(t))
+}
+
+func copyEnv() Env {
+	env := Env{}
+	for key, value := range EnvFromOS() {
+		env[key] = value
+	}
+	return env
+}
+
+func setup(t *testing.T) (string, Env, Paths) {
+	t.Helper()
+	root := t.TempDir()
+	env := copyEnv()
+	env["HOME"] = filepath.Join(root, "home")
+	env["XDG_CONFIG_HOME"] = filepath.Join(root, "config")
+	env["XDG_DATA_HOME"] = filepath.Join(root, "data")
+	env["XDG_STATE_HOME"] = filepath.Join(root, "state")
+	if err := os.MkdirAll(env["HOME"], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := ResolvePaths(env, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root, env, paths
+}
+
+func optionsFor(t *testing.T, env Env, profile string) InstallOptions {
+	t.Helper()
+	return InstallOptions{Profile: profile, Assets: os.DirFS(repoRoot(t)), Env: env, Version: "0.1.0"}
+}
+
+func loadedSchemaForTest(doc any) *schema.LoadedSchema {
+	return &schema.LoadedSchema{URL: "https://opencode-kit.invalid/schema.json", Doc: doc, Externals: map[string]any{}}
+}
+
+func fakeOpencode(t *testing.T, root string, env Env, exitCode int) (Env, string) {
+	t.Helper()
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(root, "opencode.log")
+	script := filepath.Join(bin, "opencode")
+	content := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$FAKE_OPENCODE_LOG\"\nexit " + string(rune('0'+exitCode)) + "\n"
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeEnv := copyEnv()
+	for key, value := range env {
+		fakeEnv[key] = value
+	}
+	fakeEnv["PATH"] = bin + string(os.PathListSeparator) + env["PATH"]
+	fakeEnv["FAKE_OPENCODE_LOG"] = logPath
+	return fakeEnv, logPath
+}
+
+func TestFreshInstallAndDoctor(t *testing.T) {
+	_, env, paths := setup(t)
+	options := optionsFor(t, env, "default")
+	result, err := InstallProfile(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Messages) == 0 {
+		t.Fatal("expected install messages")
+	}
+	for _, entry := range []string{"opencode.json", "AGENTS.md", "agents", "skills"} {
+		target := filepath.Join(paths.ConfigDir, entry)
+		info, err := os.Lstat(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("%s is not a symlink", target)
+		}
+		link, _ := os.Readlink(target)
+		if link != filepath.Join(paths.ProfilesDir, "default", entry) {
+			t.Fatalf("%s -> %s", target, link)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "commands")); !os.IsNotExist(err) {
+		t.Fatal("default profile should not link commands")
+	}
+	if _, err := os.Stat(paths.StateFile); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err := StatusProfile(env, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Installed || status.Profile != "default" || len(status.Issues) != 0 {
+		t.Fatalf("unexpected status: %#v", status)
+	}
+	for _, entry := range status.Entries {
+		if entry.Status != "ok" {
+			t.Fatalf("entry not ok: %#v", entry)
+		}
+	}
+	doctor, err := DoctorProfile(DoctorOptions{Env: env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !doctor.OK {
+		t.Fatalf("doctor failed: %#v", doctor.Checks)
+	}
+}
+
+func TestReinstallAndProfileSwitching(t *testing.T) {
+	_, env, paths := setup(t)
+	options := optionsFor(t, env, "default")
+	if _, err := InstallProfile(options); err != nil {
+		t.Fatal(err)
+	}
+	firstStateData, _ := os.ReadFile(paths.StateFile)
+	var first State
+	if err := json.Unmarshal(firstStateData, &first); err != nil {
+		t.Fatal(err)
+	}
+	rerun, err := InstallProfile(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(rerun.Messages, "\n"), "already installed and up to date") {
+		t.Fatalf("expected idempotent message: %v", rerun.Messages)
+	}
+	secondStateData, _ := os.ReadFile(paths.StateFile)
+	var second State
+	if err := json.Unmarshal(secondStateData, &second); err != nil {
+		t.Fatal(err)
+	}
+	if second.InstalledAt != first.InstalledAt {
+		t.Fatal("installedAt should be preserved")
+	}
+
+	personalOptions := optionsFor(t, env, "personal")
+	if _, err := InstallProfile(personalOptions); err != nil {
+		t.Fatal(err)
+	}
+	configData, err := os.ReadFile(filepath.Join(paths.ConfigDir, "opencode.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actual, expected any
+	if err := json.Unmarshal(configData, &actual); err != nil {
+		t.Fatal(err)
+	}
+	fixtureData, _ := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "legacy-personal-config.json"))
+	if err := json.Unmarshal(fixtureData, &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatal("personal config differs from legacy fixture")
+	}
+	if info, err := os.Lstat(filepath.Join(paths.ConfigDir, "commands")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("commands link missing: %v", err)
+	}
+	status, err := StatusProfile(env, "")
+	if err != nil || status.Profile != "personal" {
+		t.Fatalf("unexpected status: %#v %v", status, err)
+	}
+
+	if _, err := InstallProfile(options); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "commands")); !os.IsNotExist(err) {
+		t.Fatal("commands link should be removed when switching back to default")
+	}
+	status, _ = StatusProfile(env, "")
+	if status.Profile != "default" {
+		t.Fatalf("profile = %s", status.Profile)
+	}
+}
+
+func TestDryRunConflictsAndForce(t *testing.T) {
+	_, env, paths := setup(t)
+	dryOptions := optionsFor(t, env, "default")
+	dryOptions.DryRun = true
+	dry, err := InstallProfile(dryOptions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(dry.Messages, "\n"), "Would link ") {
+		t.Fatalf("unexpected dry-run messages: %v", dry.Messages)
+	}
+	for _, path := range []string{paths.ConfigDir, paths.DataDir, paths.StateDir} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("dry-run created %s", path)
+		}
+	}
+
+	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paths.ConfigDir, "AGENTS.md"), []byte("keep me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/hosts", filepath.Join(paths.ConfigDir, "opencode.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err == nil {
+		t.Fatal("expected conflict error")
+	}
+	content, _ := os.ReadFile(filepath.Join(paths.ConfigDir, "AGENTS.md"))
+	if string(content) != "keep me" {
+		t.Fatal("conflict modified existing file")
+	}
+	if link, _ := os.Readlink(filepath.Join(paths.ConfigDir, "opencode.json")); link != "/etc/hosts" {
+		t.Fatal("conflict modified foreign symlink")
+	}
+
+	forceOptions := optionsFor(t, env, "default")
+	forceOptions.Force = true
+	if _, err := InstallProfile(forceOptions); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("AGENTS.md was not replaced by symlink")
+	}
+	entries, err := os.ReadDir(paths.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backupCount := 0
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".bak.") {
+			backupCount++
+			if strings.HasPrefix(entry.Name(), "AGENTS.md.bak.") {
+				data, _ := os.ReadFile(filepath.Join(paths.ConfigDir, entry.Name()))
+				if string(data) != "keep me" {
+					t.Fatal("agent backup content wrong")
+				}
+			}
+			if strings.HasPrefix(entry.Name(), "opencode.json.bak.") {
+				link, _ := os.Readlink(filepath.Join(paths.ConfigDir, entry.Name()))
+				if link != "/etc/hosts" {
+					t.Fatal("symlink backup changed")
+				}
+			}
+		}
+	}
+	if backupCount != 2 {
+		t.Fatalf("expected 2 backups, got %d", backupCount)
+	}
+}
+
+func TestUninstallOwnership(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	dryMessages, removed, err := UninstallProfile(UninstallOptions{Env: env, DryRun: true})
+	if err != nil || removed != 4 || !strings.Contains(strings.Join(dryMessages, "\n"), "Would remove") {
+		t.Fatalf("unexpected dry uninstall: %v %d %v", dryMessages, removed, err)
+	}
+	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
+		t.Fatal("dry uninstall removed link")
+	}
+	if err := os.Remove(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paths.ConfigDir, "AGENTS.md"), []byte("user file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	messages, _, err := UninstallProfile(UninstallOptions{Env: env})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(messages, "\n"), "Skipped") {
+		t.Fatalf("expected skipped message: %v", messages)
+	}
+	content, _ := os.ReadFile(filepath.Join(paths.ConfigDir, "AGENTS.md"))
+	if string(content) != "user file" {
+		t.Fatal("uninstall removed user file")
+	}
+	for _, entry := range []string{"opencode.json", "agents", "skills"} {
+		if _, err := os.Lstat(filepath.Join(paths.ConfigDir, entry)); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists", entry)
+		}
+	}
+	if _, err := os.Stat(paths.StateFile); !os.IsNotExist(err) {
+		t.Fatal("state file still exists")
+	}
+	if _, err := os.Stat(filepath.Join(paths.ProfilesDir, "default")); err != nil {
+		t.Fatal("managed profile data should remain")
+	}
+	status, _ := StatusProfile(env, "")
+	if status.Installed {
+		t.Fatal("status should report not installed")
+	}
+}
+
+func TestRefresh(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.1.0"}); err == nil {
+		t.Fatal("expected refresh without state to fail")
+	}
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
+		t.Fatal("refresh did not restore link")
+	}
+}
+
+func TestRestartService(t *testing.T) {
+	root, env, _ := setup(t)
+	fakeEnv, logPath := fakeOpencode(t, root, env, 0)
+	options := optionsFor(t, fakeEnv, "default")
+	options.RestartService = true
+	result, err := InstallProfile(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(result.Messages, "\n"), "Restarted OpenCode") {
+		t.Fatalf("missing restart message: %v", result.Messages)
+	}
+	logData, err := os.ReadFile(logPath)
+	if err != nil || strings.TrimSpace(string(logData)) != "service restart" {
+		t.Fatalf("unexpected log: %q %v", logData, err)
+	}
+
+	dryOps := optionsFor(t, fakeEnv, "default")
+	dryOps.DryRun = true
+	dryOps.RestartService = true
+	dry, err := InstallProfile(dryOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(dry.Messages, "\n"), "Would run: opencode service restart") {
+		t.Fatalf("missing dry-run restart message: %v", dry.Messages)
+	}
+
+	failRoot, failBase, _ := setup(t)
+	failEnv, _ := fakeOpencode(t, failRoot, failBase, 1)
+	failOps := optionsFor(t, failEnv, "default")
+	failOps.RestartService = true
+	if _, err := InstallProfile(failOps); err == nil || !strings.Contains(err.Error(), "opencode service restart failed") {
+		t.Fatalf("expected restart failure, got %v", err)
+	}
+
+	missingRoot, missingBase, _ := setup(t)
+	emptyBin := filepath.Join(missingRoot, "empty-bin")
+	if err := os.MkdirAll(emptyBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	missingBase["PATH"] = emptyBin
+	missingOps := optionsFor(t, missingBase, "default")
+	missingOps.RestartService = true
+	missing, err := InstallProfile(missingOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(missing.Messages, "\n"), "was not found on PATH") {
+		t.Fatalf("missing PATH warning absent: %v", missing.Messages)
+	}
+}
+
+func TestDoctorSchemaAndBrokenState(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+		t.Fatal(err)
+	}
+	validSchema := loadedSchemaForTest(map[string]any{"type": "object"})
+	okDoctor, err := DoctorProfile(DoctorOptions{Env: env, Schema: validSchema, SchemaLabel: "fixture"})
+	if err != nil || !okDoctor.OK {
+		t.Fatalf("expected doctor ok: %#v %v", okDoctor, err)
+	}
+	failSchema := loadedSchemaForTest(map[string]any{"type": "object", "required": []any{"definitelyMissing"}})
+	failDoctor, err := DoctorProfile(DoctorOptions{Env: env, Schema: failSchema, SchemaLabel: "fixture"})
+	if err != nil || failDoctor.OK {
+		t.Fatalf("expected schema failure: %#v %v", failDoctor, err)
+	}
+	if err := os.Remove(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	broken, _ := StatusProfile(env, "")
+	if len(broken.Issues) == 0 {
+		t.Fatal("expected status issue")
+	}
+	doctor, _ := DoctorProfile(DoctorOptions{Env: env})
+	if doctor.OK {
+		t.Fatal("expected doctor failure")
+	}
+	source := filepath.Join(paths.ProfilesDir, "default", "opencode.json")
+	if err := os.Chmod(source, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source, []byte("{ invalid"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doctor, _ = DoctorProfile(DoctorOptions{Env: env})
+	if doctor.OK {
+		t.Fatal("expected invalid JSON doctor failure")
+	}
+	foundJSONCheck := false
+	for _, check := range doctor.Checks {
+		if check.Name == "config JSON" && !check.OK {
+			foundJSONCheck = true
+		}
+	}
+	if !foundJSONCheck {
+		t.Fatalf("config JSON check missing: %#v", doctor.Checks)
+	}
+}

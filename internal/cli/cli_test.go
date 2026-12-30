@@ -1,0 +1,229 @@
+package cli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/cggherasim/opencode-kit/internal/install"
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Clean(filepath.Join(wd, "..", ".."))
+}
+
+func tempEnv(t *testing.T) (string, install.Env) {
+	t.Helper()
+	root := t.TempDir()
+	env := install.EnvFromOS()
+	env["HOME"] = filepath.Join(root, "home")
+	env["XDG_CONFIG_HOME"] = filepath.Join(root, "config")
+	env["XDG_DATA_HOME"] = filepath.Join(root, "data")
+	env["XDG_STATE_HOME"] = filepath.Join(root, "state")
+	if err := os.MkdirAll(env["HOME"], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return root, env
+}
+
+func runCLI(t *testing.T, args []string, env install.Env, assets fs.FS) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := Run(args, Options{
+		Assets:  assets,
+		Version: "0.1.0",
+		Env:     env,
+		Stdout:  &stdout,
+		Stderr:  &stderr,
+	})
+	return code, stdout.String(), stderr.String()
+}
+
+func TestHelpVersionProfilesAndBuild(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+
+	if code, _, _ := runCLI(t, []string{"--help"}, env, assets); code != 0 {
+		t.Fatalf("help exit = %d", code)
+	}
+	if code, out, _ := runCLI(t, []string{"--version"}, env, assets); code != 0 || strings.TrimSpace(out) != "0.1.0" {
+		t.Fatalf("version output = %q", out)
+	}
+	code, out, _ := runCLI(t, []string{"profiles", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("profiles exit = %d", code)
+	}
+	var profiles []map[string]any
+	if err := json.Unmarshal([]byte(out), &profiles); err != nil {
+		t.Fatal(err)
+	}
+	if len(profiles) != 2 || profiles[0]["name"] != "default" || profiles[1]["name"] != "personal" {
+		t.Fatalf("unexpected profiles: %#v", profiles)
+	}
+
+	code, out, _ = runCLI(t, []string{"build", "personal"}, env, assets)
+	if code != 0 {
+		t.Fatalf("build personal exit = %d", code)
+	}
+	var actual, expected any
+	if err := json.Unmarshal([]byte(out), &actual); err != nil {
+		t.Fatal(err)
+	}
+	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "legacy-personal-config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(fixtureData, &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatal("CLI build personal differs from fixture")
+	}
+
+	dir := t.TempDir()
+	outDir := filepath.Join(dir, "out")
+	code, _, _ = runCLI(t, []string{"build", "default", "--out", outDir}, env, assets)
+	if code != 0 {
+		t.Fatalf("build --out failed")
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "skills", "brainstorming", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := runCLI(t, []string{"build", "default", "--out", outDir}, env, assets); code == 0 {
+		t.Fatal("build into non-empty directory should fail")
+	}
+}
+
+func TestInstallLifecycle(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+
+	code, out, stderr := runCLI(t, []string{"install", "default"}, env, assets)
+	if code != 0 {
+		t.Fatalf("install failed: %s %s %s", out, stderr, "")
+	}
+	if !strings.Contains(out, `Installed profile "default"`) {
+		t.Fatalf("missing install message: %s", out)
+	}
+	code, statusOut, _ := runCLI(t, []string{"status", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("status failed: %s", statusOut)
+	}
+	var status map[string]any
+	if err := json.Unmarshal([]byte(statusOut), &status); err != nil || status["profile"] != "default" {
+		t.Fatalf("unexpected status: %s %v", statusOut, err)
+	}
+	code, doctorOut, _ := runCLI(t, []string{"doctor", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("doctor failed: %s", doctorOut)
+	}
+	var doctor map[string]any
+	if err := json.Unmarshal([]byte(doctorOut), &doctor); err != nil || doctor["ok"] != true {
+		t.Fatalf("unexpected doctor: %s %v", doctorOut, err)
+	}
+
+	schemaDir := t.TempDir()
+	schemaFile := filepath.Join(schemaDir, "schema.json")
+	if err := os.WriteFile(schemaFile, []byte(`{"type":"object","required":["$schema"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runCLI(t, []string{"doctor", "--schema-file", schemaFile}, env, assets); code != 0 {
+		t.Fatalf("schema doctor failed: %s", out)
+	}
+
+	code, out, _ = runCLI(t, []string{"uninstall", "--dry-run"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Would remove") {
+		t.Fatalf("unexpected uninstall dry: %d %s", code, out)
+	}
+	if code, _, _ := runCLI(t, []string{"status"}, env, assets); code != 0 {
+		t.Fatal("dry-run uninstall changed installation")
+	}
+	code, out, _ = runCLI(t, []string{"uninstall"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Removed") {
+		t.Fatalf("uninstall failed: %d %s", code, out)
+	}
+	if code, _, _ := runCLI(t, []string{"status"}, env, assets); code != 1 {
+		t.Fatal("status should fail after uninstall")
+	}
+}
+
+func TestCLIErrors(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	code, _, stderr := runCLI(t, []string{"install", "does-not-exist"}, env, assets)
+	if code == 0 || !strings.Contains(stderr, "ERROR:") {
+		t.Fatalf("expected error: code=%d stderr=%q", code, stderr)
+	}
+	if code, _, _ := runCLI(t, []string{"install", "--bogus"}, env, assets); code == 0 {
+		t.Fatal("unknown option should fail")
+	}
+	if code, _, _ := runCLI(t, []string{"unknown-command"}, env, assets); code == 0 {
+		t.Fatal("unknown command should fail")
+	}
+}
+
+func TestDriftCLI(t *testing.T) {
+	root := t.TempDir()
+	assetsDir := filepath.Join(root, "assets")
+	upstreamDir := filepath.Join(root, "upstream")
+	overrideDir := filepath.Join(assetsDir, "components", "skills-overrides", "files", "skills", "demo")
+	upstreamDemo := filepath.Join(upstreamDir, "demo")
+	for _, dir := range []string{overrideDir, upstreamDemo} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(overrideDir, "SKILL.md"), []byte("local"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(upstreamDemo, "SKILL.md"), []byte("upstream"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("upstream"))
+	manifest := map[string]any{
+		"version": 1,
+		"skills": map[string]any{
+			"demo": map[string]any{
+				"source":        "example/demo",
+				"upstreamPath":  "skills/demo",
+				"localChanges":  "test",
+				"snapshotFiles": map[string]string{"SKILL.md": hex.EncodeToString(sum[:])},
+			},
+		},
+	}
+	manifestData, _ := json.Marshal(manifest)
+	manifestPath := filepath.Join(assetsDir, "components", "skills-overrides", "manifest.json")
+	if err := os.WriteFile(manifestPath, manifestData, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	args := []string{"drift", "--assets-dir", assetsDir, "--upstream-dir", upstreamDir}
+	if code, out, stderr := runCLI(t, args, env, assets); code != 0 || !strings.Contains(out, "No skill drift") {
+		t.Fatalf("clean drift failed: %d %s %s", code, out, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(upstreamDemo, "SKILL.md"), []byte("changed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runCLI(t, args, env, assets); code == 0 || !strings.Contains(out, "DRIFT: demo") {
+		t.Fatalf("expected drift: %d %s", code, out)
+	}
+	if code, out, _ := runCLI(t, append(args, "--record"), env, assets); code != 0 || !strings.Contains(out, "Recorded demo") {
+		t.Fatalf("record failed: %d %s", code, out)
+	}
+	if code, out, _ := runCLI(t, args, env, assets); code != 0 {
+		t.Fatalf("drift after record failed: %d %s", code, out)
+	}
+}
