@@ -1,5 +1,5 @@
 {
-  "name": "personal",
+  "name": "maintainer",
   "description": "Maintainer profile: default starter plus OpenCode Go DeepSeek routing, Playwright MCP, security and workflow commands.",
   "extends": "default",
   "components": [
