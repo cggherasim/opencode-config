@@ -16,6 +16,12 @@ auth.json
 logs/
 sessions/
 
+# Node build/runtime artifacts
+node_modules/
+dist/
+coverage/
+*.tgz
+
 # OS and editor state
 .DS_Store
 Thumbs.db

@@ -1,0 +1,297 @@
+{
+  "agents": {
+    "build": {
+      "description": "Implements and verifies focused changes to application code and infrastructure. Delegates targeted research and review when useful.",
+      "mode": "primary",
+      "steps": 80,
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "implementer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
+        }
+      ]
+    },
+    "deep-build": {
+      "description": "Manually selected escalation agent for difficult debugging, architectural changes, and complex cross-project implementation.",
+      "mode": "primary",
+      "steps": 100,
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "implementer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
+        }
+      ]
+    },
+    "implementer": {
+      "system": "Implement one assigned task from a written plan. Read the repository's AGENTS.md and relevant files first. Make focused changes, add or update tests when appropriate, run the task's verification commands, and report changed files, commands run, results, and blockers. Do not dispatch subagents or modify unrelated files.",
+      "description": "Implements one focused task from a plan and verifies it.",
+      "mode": "subagent",
+      "steps": 40
+    },
+    "plan": {
+      "description": "Investigates requirements and produces implementation plans without modifying files or executing shell commands.",
+      "mode": "primary",
+      "steps": 30,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "explore",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "scout",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "code-reviewer",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "security-reviewer",
+          "effect": "allow"
+        }
+      ]
+    },
+    "explore": {
+      "mode": "subagent",
+      "steps": 20,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "scout": {
+      "mode": "subagent",
+      "steps": 20,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "general": {
+      "disabled": true
+    },
+    "code-reviewer": {
+      "system": "Review only; do not modify files or execute project code. Inspect the supplied diff and relevant surrounding code. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Prioritize concrete correctness bugs, regressions, missing test coverage, and material performance issues. Avoid stylistic nitpicks and speculative findings. For each finding, provide severity, file and line references, the failure scenario, and a concise suggested fix. Distinguish verified findings from uncertainties. If no actionable issues are found, say so and mention any verification limitations.",
+      "description": "Reviews changes for correctness, regressions, missing tests, and maintainability without editing files.",
+      "mode": "subagent",
+      "steps": 24,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git status",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git status *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show *",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "security-reviewer": {
+      "system": "Review only; do not modify files, execute project code, or run exploit attempts. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Focus on authentication and authorization boundaries, OAuth handling, input validation, injection, secret exposure, sensitive logging, upload validation, IAM permissions, S3 access, and infrastructure configuration. Trace relevant data flows and distinguish exploitable issues from hardening suggestions. For each finding, provide severity, file and line references, prerequisites, impact, and a minimal remediation. Never request or reveal live secret values. State verification limitations.",
+      "description": "Reviews authentication, authorization, data exposure, and AWS/CDK security without editing files.",
+      "mode": "subagent",
+      "steps": 24,
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git status",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git status *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show *",
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    }
+  }
+}

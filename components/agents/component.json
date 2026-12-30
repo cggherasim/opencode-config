@@ -1,0 +1,4 @@
+{
+  "name": "agents",
+  "description": "Neutral agent definitions and reviewer instructions without provider-specific model assignments."
+}

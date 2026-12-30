@@ -1,0 +1,4 @@
+{
+  "name": "security",
+  "description": "Optional security review commands built around the security-reviewer agent."
+}

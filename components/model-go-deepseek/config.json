@@ -1,0 +1,35 @@
+{
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "agents": {
+    "build": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "deep-build": {
+      "model": "opencode-go/deepseek-v4.1-flash#max"
+    },
+    "implementer": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "plan": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "explore": {
+      "model": "opencode-go/deepseek-v4.1-flash#low"
+    },
+    "scout": {
+      "model": "opencode-go/deepseek-v4.1-flash#low"
+    },
+    "code-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "security-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "title": {
+      "model": "opencode-go/deepseek-v4.1-flash#low"
+    },
+    "compaction": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "name": "opencode-kit",
+  "version": "0.1.0",
+  "description": "Composable profiles, components, and managed configuration for OpenCode",
+  "type": "module",
+  "license": "MIT",
+  "author": "cggherasim",
+  "homepage": "https://github.com/cggherasim/opencode-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cggherasim/opencode-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cggherasim/opencode-kit/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-config",
+    "profiles",
+    "configuration",
+    "cli",
+    "ai-agents"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "opencode-kit": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "components",
+    "profiles",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "check:drift": "npm run build && node dist/cli.js drift",
+    "prepublishOnly": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "ajv": "^8.21.0",
+    "jsonc-parser": "^3.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
