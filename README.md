@@ -59,10 +59,8 @@ ln -sfn "$HOME/.config/opencode-config/opencode/agents/code-reviewer.md" \
 ln -sfn "$HOME/.config/opencode-config/opencode/agents/security-reviewer.md" \
   "$HOME/.config/opencode/agents/security-reviewer.md"
 
-mkdir -p "$HOME/.config/opencode/skills"
-for skill in "$HOME/.config/opencode-config/opencode/skills"/*/; do
-  ln -sfn "${skill%/}" "$HOME/.config/opencode/skills/$(basename "$skill")"
-done
+ln -sfn "$HOME/.config/opencode-config/opencode/skills" \
+  "$HOME/.config/opencode/skills"
 ```
 
 If a destination already exists as a regular file or directory, back it up
@@ -100,10 +98,12 @@ install; active OpenCode clients may briefly disconnect.
 ## Skills
 
 `opencode/skills/` contains OpenCode-adapted overrides for installed skills.
-`install.sh` links each skill directory into `~/.config/opencode/skills`, which
-OpenCode gives precedence over global compatibility locations such as
-`~/.agents/skills`. Keep unmodified third-party skills installed through
-`npx skills`; these repository overrides take precedence by skill ID.
+`install.sh` links the `opencode/skills/` directory as
+`~/.config/opencode/skills`, which OpenCode gives precedence over global
+compatibility locations such as `~/.agents/skills`. Keep unmodified
+third-party skills installed through `npx skills`; these repository overrides
+take precedence by skill ID. If `~/.config/opencode/skills` already exists,
+`--force` backs it up before replacing it with the symlink.
 
 Each override is a snapshot of its upstream skill with a small local
 adaptation. `opencode/skills/manifest.json` records the upstream source and

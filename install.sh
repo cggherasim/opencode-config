@@ -126,20 +126,7 @@ TARGETS=(
   "opencode.json"
   "agents/code-reviewer.md"
   "agents/security-reviewer.md"
-)
-# Keep in sync with the directories under opencode/skills/.
-SKILLS=(
-  "brainstorming"
-  "dispatching-parallel-agents"
-  "executing-plans"
-  "requesting-code-review"
-  "session-handoff"
-  "subagent-driven-development"
-  "systematic-debugging"
-  "test-driven-development"
-  "using-git-worktrees"
-  "using-superpowers"
-  "writing-plans"
+  "skills"
 )
 
 say "Config base: $CONFIG_BASE"
@@ -154,20 +141,6 @@ if [ "$UNINSTALL" = "true" ]; then
   for target in "${TARGETS[@]}"; do
     dest="$OPENCODE_DIR/$target"
     src="$SRC_BASE/$target"
-    if [ ! -L "$dest" ]; then
-      say "skip: $dest (not a symlink)"
-      continue
-    fi
-    actual_target="$(readlink "$dest")"
-    if [ "$actual_target" != "$src" ]; then
-      say "skip: $dest (symlink does not point to $src)"
-      continue
-    fi
-    run rm "$dest"
-  done
-  for skill in "${SKILLS[@]}"; do
-    dest="$OPENCODE_DIR/skills/$skill"
-    src="$SRC_BASE/skills/$skill"
     if [ ! -L "$dest" ]; then
       say "skip: $dest (not a symlink)"
       continue
@@ -211,7 +184,7 @@ next_backup_path() {
   printf '%s\n' "$candidate"
 }
 
-# Symlink configuration files and skill directories
+# Symlink configuration files and the skills directory
 link_path() {
   local src="$1"
   local dest="$2"
@@ -242,14 +215,11 @@ link_path() {
 link_path "$SRC_BASE/AGENTS.md" "$OPENCODE_DIR/AGENTS.md"
 link_path "$SRC_BASE/opencode.json" "$OPENCODE_DIR/opencode.json"
 
-run mkdir -p "$OPENCODE_DIR/agents" "$OPENCODE_DIR/skills"
+run mkdir -p "$OPENCODE_DIR/agents"
 
 link_path "$SRC_BASE/agents/code-reviewer.md" "$OPENCODE_DIR/agents/code-reviewer.md"
 link_path "$SRC_BASE/agents/security-reviewer.md" "$OPENCODE_DIR/agents/security-reviewer.md"
-
-for skill in "${SKILLS[@]}"; do
-  link_path "$SRC_BASE/skills/$skill" "$OPENCODE_DIR/skills/$skill"
-done
+link_path "$SRC_BASE/skills" "$OPENCODE_DIR/skills"
 
 if [ "$DRY_RUN" = "true" ]; then
   if [ "$RESTART_SERVICE" = "true" ]; then
@@ -263,16 +233,7 @@ say "Validating installation..."
 for target in "${TARGETS[@]}"; do
   src="$SRC_BASE/$target"
   dest="$OPENCODE_DIR/$target"
-  [ -f "$src" ] || die "validation failed: missing source file: $src"
-  [ -L "$dest" ] || die "validation failed: $dest is not a symlink (use --force to replace existing files)"
-  actual_target="$(readlink "$dest")"
-  [ "$actual_target" = "$src" ] || die "validation failed: $dest points to $actual_target instead of $src"
-  [ -e "$dest" ] || die "validation failed: $dest points to a missing target"
-done
-for skill in "${SKILLS[@]}"; do
-  src="$SRC_BASE/skills/$skill"
-  dest="$OPENCODE_DIR/skills/$skill"
-  [ -d "$src" ] || die "validation failed: missing skill directory: $src"
+  [ -e "$src" ] || die "validation failed: missing source path: $src"
   [ -L "$dest" ] || die "validation failed: $dest is not a symlink (use --force to replace existing files)"
   actual_target="$(readlink "$dest")"
   [ "$actual_target" = "$src" ] || die "validation failed: $dest points to $actual_target instead of $src"
