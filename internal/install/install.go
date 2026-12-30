@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -634,9 +636,103 @@ func StatusProfile(env Env, configDir string) (StatusResult, error) {
 	return result, nil
 }
 
+func managedTreeMatches(resolved assets.ResolvedProfile, outputDir string) (bool, string, error) {
+	expectedConfig, err := jsonc.Stringify(resolved.Config)
+	if err != nil {
+		return false, "", err
+	}
+	configPath := filepath.Join(outputDir, "opencode.json")
+	actualConfig, err := os.ReadFile(configPath)
+	if err != nil {
+		return false, fmt.Sprintf("cannot read %s: %v", configPath, err), nil
+	}
+	if !bytes.Equal(actualConfig, expectedConfig) {
+		expectedValue, err := jsonc.Parse(expectedConfig, "expected config")
+		if err != nil {
+			return false, "", err
+		}
+		actualValue, err := jsonc.Parse(actualConfig, configPath)
+		if err != nil {
+			return false, fmt.Sprintf("invalid managed opencode.json: %v", err), nil
+		}
+		if !reflect.DeepEqual(actualValue, expectedValue) {
+			return false, "managed opencode.json differs from current profile output", nil
+		}
+	}
+
+	expectedFiles := make(map[string]assets.ResolvedFile, len(resolved.Files))
+	for relative, file := range resolved.Files {
+		expectedFiles[filepath.FromSlash(relative)] = file
+	}
+	seen := make(map[string]bool, len(expectedFiles))
+	var mismatch string
+	err = filepath.WalkDir(outputDir, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if path == outputDir {
+			return nil
+		}
+		relative, err := filepath.Rel(outputDir, path)
+		if err != nil {
+			return err
+		}
+		display := filepath.ToSlash(relative)
+		if display == "opencode.json" {
+			if entry.IsDir() {
+				mismatch = "managed opencode.json is a directory"
+			}
+			return nil
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			mismatch = fmt.Sprintf("unexpected symlink in managed tree: %s", display)
+			return nil
+		}
+		expected, ok := expectedFiles[relative]
+		if !ok {
+			mismatch = fmt.Sprintf("unexpected file in managed tree: %s", display)
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm() != expected.Mode.Perm() {
+			mismatch = fmt.Sprintf("file mode differs from current profile output: %s", display)
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(data, expected.Data) {
+			mismatch = fmt.Sprintf("file differs from current profile output: %s", display)
+			return nil
+		}
+		seen[relative] = true
+		return nil
+	})
+	if err != nil {
+		return false, "", err
+	}
+	if mismatch != "" {
+		return false, mismatch, nil
+	}
+	for relative := range expectedFiles {
+		if !seen[relative] {
+			return false, fmt.Sprintf("missing managed file: %s", filepath.ToSlash(relative)), nil
+		}
+	}
+	return true, "", nil
+}
+
 type DoctorOptions struct {
 	ConfigDir   string
 	Env         Env
+	Assets      fs.FS
 	Schema      *schema.LoadedSchema
 	SchemaLabel string
 }
@@ -676,6 +772,22 @@ func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
 		add("managed tree", false, state.OutputDir)
 	} else {
 		add("managed tree", true, state.OutputDir)
+		if options.Assets != nil {
+			resolved, resolveErr := assets.ResolveProfile(options.Assets, state.Profile)
+			if resolveErr != nil {
+				add("profile", false, resolveErr.Error())
+			} else {
+				add("profile", true, state.Profile)
+				match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
+				if matchErr != nil {
+					add("managed content", false, matchErr.Error())
+				} else if !match {
+					add("managed content", false, detail)
+				} else {
+					add("managed content", true, state.OutputDir)
+				}
+			}
+		}
 	}
 
 	keys := make([]string, 0, len(state.Links))

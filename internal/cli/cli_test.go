@@ -227,3 +227,45 @@ func TestDriftCLI(t *testing.T) {
 		t.Fatalf("drift after record failed: %d %s", code, out)
 	}
 }
+
+func TestCommandHelpAndArgumentValidation(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+
+	helpCases := map[string]string{
+		"install":   "--force",
+		"profiles":  "--json",
+		"build":     "--out",
+		"status":    "--config-dir",
+		"refresh":   "--restart-service",
+		"doctor":    "--schema-file",
+		"uninstall": "--dry-run",
+		"drift":     "--upstream-dir",
+	}
+	for command, expectedFlag := range helpCases {
+		code, out, stderr := runCLI(t, []string{command, "--help"}, env, assets)
+		if code != 0 {
+			t.Fatalf("%s --help exit = %d: %s", command, code, stderr)
+		}
+		if !strings.Contains(out, "Usage:") || !strings.Contains(out, expectedFlag) {
+			t.Fatalf("%s --help missing usage or %s:\n%s", command, expectedFlag, out)
+		}
+	}
+
+	for _, command := range []string{"profiles", "status", "refresh", "doctor", "uninstall", "drift"} {
+		code, _, stderr := runCLI(t, []string{command, "unexpected-argument"}, env, assets)
+		if code == 0 || !strings.Contains(stderr, "does not accept positional arguments") {
+			t.Fatalf("%s accepted unexpected positional argument: code=%d stderr=%q", command, code, stderr)
+		}
+	}
+
+	if code, _, stderr := runCLI(t, []string{"install", "--config-dir"}, env, assets); code == 0 || !strings.Contains(stderr, "requires a value") {
+		t.Fatalf("missing option value was not rejected: code=%d stderr=%q", code, stderr)
+	}
+	if code, _, stderr := runCLI(t, []string{"doctor", "--schema", "--schema-file", "schema.json"}, env, assets); code == 0 || !strings.Contains(stderr, "use either") {
+		t.Fatalf("conflicting doctor schema flags were not rejected: code=%d stderr=%q", code, stderr)
+	}
+	if code, _, _ := runCLI(t, []string{"build"}, env, assets); code == 0 {
+		t.Fatal("build without a profile should fail")
+	}
+}
