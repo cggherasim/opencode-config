@@ -79,6 +79,18 @@ opencode-go-models
 playwright-mcp
 ```
 
+## Common combinations
+
+```bash
+opencode-kit install starter
+opencode-kit install workflow
+opencode-kit install blood
+opencode-kit install opencode-go
+opencode-kit install playwright
+opencode-kit install blood opencode-go playwright
+opencode-kit install all
+```
+
 ## Resolution order
 
 1. Modules are applied in the selected order.

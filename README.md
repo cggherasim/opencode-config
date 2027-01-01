@@ -211,6 +211,35 @@ Write the full resolved tree to an empty directory:
 opencode-kit build starter --out ./preview
 ```
 
+## Common combinations
+
+```bash
+# Safe starter
+opencode-kit install starter
+
+# Starter plus security and workflow commands
+opencode-kit install workflow
+
+# Blood development workspace
+opencode-kit install blood
+
+# OpenCode Go model routing workspace
+opencode-kit install opencode-go
+
+# Playwright MCP workspace
+opencode-kit install playwright
+
+# Blood + OpenCode Go + Playwright
+opencode-kit install blood opencode-go playwright
+
+# All built-in modules
+opencode-kit install all
+
+# Custom module added to the starter set
+opencode-kit init module my-module
+opencode-kit install starter my-module
+```
+
 ## CLI
 
 ```text
