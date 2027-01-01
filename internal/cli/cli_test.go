@@ -642,3 +642,62 @@ func TestInitCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCompletionInstallCLI(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	bashPath := filepath.Join(root, "data", "bash-completion", "completions", "opencode-kit")
+
+	code, out, stderr := runCLI(t, []string{"completion", "--install", "--shell", "bash", "--dry-run"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Would install bash completion") || !strings.Contains(out, bashPath) {
+		t.Fatalf("unexpected bash dry-run: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(bashPath); !os.IsNotExist(err) {
+		t.Fatal("completion dry-run wrote file")
+	}
+	code, out, stderr = runCLI(t, []string{"completion", "--install", "--shell", "bash"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Installed bash completion") {
+		t.Fatalf("bash install failed: %d %s %s", code, out, stderr)
+	}
+	data, err := os.ReadFile(bashPath)
+	if err != nil || !strings.Contains(string(data), "complete -F _opencode_kit opencode-kit") {
+		t.Fatalf("unexpected bash completion file: %q %v", data, err)
+	}
+	code, out, _ = runCLI(t, []string{"completion", "--install", "--shell", "bash"}, env, assets)
+	if code != 0 || !strings.Contains(out, "already up to date") {
+		t.Fatalf("expected up-to-date message: %d %s", code, out)
+	}
+
+	env["SHELL"] = "/usr/bin/fish"
+	code, out, stderr = runCLI(t, []string{"completion", "--install"}, env, assets)
+	fishPath := filepath.Join(root, "config", "fish", "completions", "opencode-kit.fish")
+	if code != 0 || !strings.Contains(out, fishPath) {
+		t.Fatalf("fish install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(fishPath); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr = runCLI(t, []string{"completion", "zsh", "--install"}, env, assets)
+	zshPath := filepath.Join(root, "home", ".zsh", "completions", "_opencode-kit")
+	if code != 0 || !strings.Contains(out, zshPath) || !strings.Contains(out, "fpath=") {
+		t.Fatalf("zsh install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(zshPath); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr = runCLI(t, []string{"completion", "--install", "--shell", "powershell"}, env, assets)
+	psPath := filepath.Join(root, "data", "opencode-kit", "completions", "opencode-kit.ps1")
+	if code != 0 || !strings.Contains(out, psPath) || !strings.Contains(out, "$PROFILE") {
+		t.Fatalf("powershell install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(psPath); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(env, "SHELL")
+	if code, _, stderr := runCLI(t, []string{"completion", "--install"}, env, assets); code == 0 || !strings.Contains(stderr, "could not detect shell") {
+		t.Fatalf("missing SHELL was not rejected: %d %q", code, stderr)
+	}
+}

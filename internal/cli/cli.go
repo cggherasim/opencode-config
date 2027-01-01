@@ -193,8 +193,12 @@ Options:
 
 const completionHelp = `Usage:
   opencode-kit completion <bash|zsh|fish|powershell>
+  opencode-kit completion --install [--shell SHELL] [--dry-run]
 
 Options:
+  --install             Install completion to the shell's standard user location
+  --shell SHELL         Shell to install completion for (default: detect from $SHELL)
+  --dry-run             Show install path without writing files
   --help, -h            Show this help
 `
 

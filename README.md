@@ -228,6 +228,7 @@ opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--modules-dir DIR]
 opencode-kit completion <bash|zsh|fish|powershell>
+opencode-kit completion --install [--shell SHELL] [--dry-run]
 opencode-kit update [--check] [--version TAG] [--dry-run] [--restart-service] [--json]
 ```
 
@@ -313,6 +314,9 @@ module data under `$XDG_DATA_HOME/opencode-kit`; user modules and presets in
 managed data.
 
 Shell completions are generated with `opencode-kit completion bash|zsh|fish|powershell`.
+Use `opencode-kit completion --install [--shell SHELL] [--dry-run]` to write the
+completion file to the standard user location and print any remaining shell
+configuration steps.
 
 `opencode-kit update` installs the latest release binary after verifying its
 SHA-256 checksum and preserves executable permissions. Use
