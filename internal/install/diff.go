@@ -186,14 +186,14 @@ func compareManagedTree(resolved assets.Resolved, outputDir string) (bool, strin
 		}
 		if !bytes.Equal(currentFile.data, targetFile.Data) {
 			diff := FileDiff{Path: relative, Change: "changed"}
-			if currentFile.mode != targetFile.Mode.Perm() {
+			if !modePermMatches(currentFile.mode, targetFile.Mode) {
 				diff.ModeFrom = formatMode(currentFile.mode)
 				diff.ModeTo = formatMode(targetFile.Mode)
 			}
 			files = append(files, diff)
 			continue
 		}
-		if currentFile.mode != targetFile.Mode.Perm() {
+		if !modePermMatches(currentFile.mode, targetFile.Mode) {
 			files = append(files, FileDiff{
 				Path:     relative,
 				Change:   "mode-changed",

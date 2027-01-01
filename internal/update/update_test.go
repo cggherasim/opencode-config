@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -147,7 +148,7 @@ func TestRunUpdatesExecutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o750 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o750 {
 		t.Fatalf("mode = %o, want 750", info.Mode().Perm())
 	}
 }

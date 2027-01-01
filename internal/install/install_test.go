@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -55,6 +56,13 @@ func setup(t *testing.T) (string, Env, Paths) {
 		t.Fatal(err)
 	}
 	return root, env, paths
+}
+
+func skipPOSIXShellTest(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses a POSIX shell script as a fake opencode binary")
+	}
 }
 
 func optionsFor(t *testing.T, env Env, names ...string) InstallOptions {
@@ -263,8 +271,12 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(paths.ConfigDir, "AGENTS.md"), []byte("keep me"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc/hosts", filepath.Join(paths.ConfigDir, "opencode.json")); err != nil {
+	foreignTarget := filepath.Join(t.TempDir(), "foreign-target.txt")
+	if err := os.WriteFile(foreignTarget, []byte("foreign"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Symlink(foreignTarget, filepath.Join(paths.ConfigDir, "opencode.json")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
 	}
 	if _, err := Install(optionsFor(t, env, "starter")); err == nil {
 		t.Fatal("expected conflict error")
@@ -273,7 +285,7 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 	if string(content) != "keep me" {
 		t.Fatal("conflict modified existing file")
 	}
-	if link, _ := os.Readlink(filepath.Join(paths.ConfigDir, "opencode.json")); link != "/etc/hosts" {
+	if link, _ := os.Readlink(filepath.Join(paths.ConfigDir, "opencode.json")); link != foreignTarget {
 		t.Fatal("conflict modified foreign symlink")
 	}
 
@@ -301,7 +313,7 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 			}
 			if strings.HasPrefix(entry.Name(), "opencode.json.bak.") {
 				link, _ := os.Readlink(filepath.Join(paths.ConfigDir, entry.Name()))
-				if link != "/etc/hosts" {
+				if link != foreignTarget {
 					t.Fatal("symlink backup changed")
 				}
 			}
@@ -378,6 +390,7 @@ func TestRefresh(t *testing.T) {
 }
 
 func TestRestartService(t *testing.T) {
+	skipPOSIXShellTest(t)
 	root, env, _ := setup(t)
 	fakeEnv, logPath := fakeOpencode(t, root, env, 0)
 	options := optionsFor(t, fakeEnv, "starter")
@@ -807,6 +820,7 @@ func TestInstallRejectsEmptySelection(t *testing.T) {
 }
 
 func TestAutoRestartFailureWarns(t *testing.T) {
+	skipPOSIXShellTest(t)
 	root, env, _ := setup(t)
 	runningEnv, logPath := fakeOpencodeService(t, root, env, 0, "http://127.0.0.1:4096", 1)
 	result, err := Install(optionsFor(t, runningEnv, "starter"))
@@ -849,6 +863,7 @@ func fakeOpencodeService(t *testing.T, root string, env Env, statusExit int, sta
 }
 
 func TestAutoRestartService(t *testing.T) {
+	skipPOSIXShellTest(t)
 	root, env, _ := setup(t)
 	runningEnv, logPath := fakeOpencodeService(t, root, env, 0, "http://127.0.0.1:4096", 0)
 	result, err := Install(optionsFor(t, runningEnv, "starter"))
@@ -890,6 +905,7 @@ func TestAutoRestartService(t *testing.T) {
 }
 
 func TestAutoRestartSkipsStoppedServiceAndOptOut(t *testing.T) {
+	skipPOSIXShellTest(t)
 	root, env, _ := setup(t)
 	stoppedEnv, logPath := fakeOpencodeService(t, root, env, 1, "", 0)
 	result, err := Install(optionsFor(t, stoppedEnv, "starter"))
@@ -1084,5 +1100,38 @@ func TestDoctorReportsMissingUserDirOnce(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("user directory check count = %d, want 1: %#v", count, doctor.Checks)
+	}
+}
+
+func TestStateJSONContract(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state map[string]any
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"version", "modules", "outputDir", "packageVersion", "installedAt", "updatedAt", "links"} {
+		if _, ok := state[key]; !ok {
+			t.Fatalf("state JSON missing %q: %s", key, data)
+		}
+	}
+	links, ok := state["links"].(map[string]any)
+	if !ok {
+		t.Fatalf("links is not an object: %s", data)
+	}
+	link, ok := links["AGENTS.md"].(map[string]any)
+	if !ok {
+		t.Fatalf("AGENTS.md link missing: %s", data)
+	}
+	for _, key := range []string{"source", "target", "updatedAt"} {
+		if _, ok := link[key]; !ok {
+			t.Fatalf("state link JSON missing %q: %v", key, link)
+		}
 	}
 }

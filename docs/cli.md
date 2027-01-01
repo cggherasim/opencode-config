@@ -242,3 +242,25 @@ Exits non-zero when drift is found.
 - `1` — validation error, conflict, not installed, unhealthy doctor/status
   check, drift detected, `diff --exit-code` with differences, or `validate`
   failure
+
+## JSON output
+
+JSON responses are intended as stable machine-readable interfaces. Fields marked
+optional may be omitted when empty; new fields may be added in minor releases.
+
+- `modules --json`: array of `{name, description?}`.
+- `presets --json`: array of `{name, description?, modules, order?}`.
+- `status --json`: `installed`, `modules?`, `outputDir?`, `packageVersion?`,
+  `updatedAt?`, `userDir?`, `overrides?`, `presets?`, `entries`
+  (`[{entry, source, target, status}]`), and `issues`.
+- `doctor --json`: `ok` and `checks` (`[{name, ok, detail?}]`).
+- `doctor --fix --json`: `repaired`, `dryRun`, `messages?`, and `doctor`.
+- `diff --json`: `modules`, `currentModules?`, `hasDifferences`,
+  `configChanged`, `configDiff?`, and `files`
+  (`[{path, change, modeFrom?, modeTo?}]`).
+- `validate --json`: `path`, `kind`, `ok`, `configPath?`, and `errors?`.
+- `update --json`: `currentVersion`, `targetVersion`, `updateAvailable`,
+  `updated`, `dryRun`, `archive?`, `url?`, `checksum?`, `executable?`, and
+  `messages?`.
+
+See [Compatibility](compatibility.md) for the 1.x stability policy.

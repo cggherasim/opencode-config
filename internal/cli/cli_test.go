@@ -732,3 +732,56 @@ func TestStatusDetailsAndShortCLI(t *testing.T) {
 		t.Fatalf("unexpected short uninstalled status: %d %q", code, out)
 	}
 }
+
+func TestCommandJSONTopLevelKeys(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	if code, out, stderr := runCLI(t, []string{"install", "starter"}, env, assets); code != 0 {
+		t.Fatalf("install failed: %s %s", out, stderr)
+	}
+	configPath := writeCLIFile(t, root, "config.json", `{"model":"x"}`)
+	checks := []struct {
+		args []string
+		keys []string
+	}{
+		{[]string{"modules", "--json"}, []string{"name"}},
+		{[]string{"presets", "--json"}, []string{"name", "modules"}},
+		{[]string{"status", "--json"}, []string{"installed", "entries", "issues"}},
+		{[]string{"doctor", "--json"}, []string{"ok", "checks"}},
+		{[]string{"diff", "starter", "--json"}, []string{"modules", "hasDifferences", "configChanged", "files"}},
+		{[]string{"validate", configPath, "--json"}, []string{"path", "kind", "ok"}},
+	}
+	for _, check := range checks {
+		code, out, stderr := runCLI(t, check.args, env, assets)
+		if code != 0 {
+			t.Fatalf("%v failed: %s %s", check.args, out, stderr)
+		}
+		var payload any
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatalf("%v invalid JSON: %v", check.args, err)
+		}
+		objects := []map[string]any{}
+		switch typed := payload.(type) {
+		case map[string]any:
+			objects = append(objects, typed)
+		case []any:
+			if len(typed) == 0 {
+				t.Fatalf("%v returned empty JSON array", check.args)
+			}
+			for _, item := range typed {
+				object, ok := item.(map[string]any)
+				if !ok {
+					t.Fatalf("%v array item is not an object: %#v", check.args, item)
+				}
+				objects = append(objects, object)
+			}
+		default:
+			t.Fatalf("%v unexpected JSON type %T", check.args, payload)
+		}
+		for _, key := range check.keys {
+			if _, ok := objects[0][key]; !ok {
+				t.Fatalf("%v JSON missing %q: %s", check.args, key, out)
+			}
+		}
+	}
+}

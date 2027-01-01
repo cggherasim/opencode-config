@@ -67,6 +67,19 @@ upstream repositories listed in each module's `README.md`. When refreshing one:
 3. Update `THIRD_PARTY_NOTICES.md` if a license or attribution changes.
 4. Run `go test ./...`.
 
+## Updating OpenCode schema snapshots
+
+The compatibility test suite uses checked-in schema snapshots under
+`testdata/schemas/`:
+
+- `opencode-config.json` from `https://opencode.ai/config.json`
+- `models-dev.json` from `https://models.dev/model-schema.json`
+
+Refresh both snapshots together, update the snapshot date in
+`testdata/schemas/README.md`, then run `go test ./...`. If a built-in preset no
+longer validates, update the affected module config or document the OpenCode
+compatibility change before releasing.
+
 ## Releases
 
 Releases are built and published by GoReleaser from `v*` tags.
