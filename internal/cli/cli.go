@@ -25,6 +25,7 @@ type Options struct {
 	Assets  fs.FS
 	Version string
 	Env     install.Env
+	Stdin   io.Reader
 	Stdout  io.Writer
 	Stderr  io.Writer
 }
@@ -34,7 +35,6 @@ type flagType int
 const (
 	flagBoolean flagType = iota
 	flagString
-	flagStringSlice
 )
 
 type parsedArgs struct {
@@ -42,19 +42,20 @@ type parsedArgs struct {
 	flags       map[string]any
 }
 
-const helpText = `opencode-kit — composable OpenCode profiles and managed configuration
+const helpText = `opencode-kit — composable OpenCode modules and presets
 
 Usage:
   opencode-kit <command> [options]
 
 Commands:
-  install [profile]     Resolve and install a profile (default: default)
-  profiles              List available profiles
-  build <profile>       Render a profile config or write its full tree
+  install [name...]     Resolve and install modules or presets
+  modules               List available modules
+  presets               List available presets
+  build [name...]       Render modules/presets or write the full tree
   status                Show the active installation and link health
-  refresh               Re-render and relink the active profile
+  refresh               Re-render and relink the active modules
   doctor                Validate the active installation and config
-  diff [profile]        Preview config and file differences
+  diff [name...]        Preview config and file differences
   validate PATH         Validate a config file or rendered tree
   uninstall             Remove symlinks owned by opencode-kit
   drift                 Check skill override snapshots against upstream copies
@@ -69,34 +70,43 @@ Run 'opencode-kit <command> --help' for command-specific options.
 `
 
 const installHelp = `Usage:
-  opencode-kit install [profile] [options]
+  opencode-kit install [preset|module...] [options]
+
+With no names, an interactive selector prompts for presets and optional modules.
 
 Options:
   --force               Back up and replace conflicting paths
   --dry-run             Show planned actions without changing files
   --restart-service     Run opencode service restart after installing
   --config-dir DIR      Use a custom OpenCode config directory
-  --assets-dir DIR      Use a custom user assets directory
-  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
+  --user-dir DIR        Use a custom user modules/presets root
   --help, -h            Show this help
 `
 
-const profilesHelp = `Usage:
-  opencode-kit profiles [options]
+const modulesHelp = `Usage:
+  opencode-kit modules [options]
 
 Options:
-  --json                Print profiles as JSON
-  --assets-dir DIR      Use a custom user assets directory
+  --json                Print modules as JSON
+  --user-dir DIR        Use a custom user modules/presets root
+  --help, -h            Show this help
+`
+
+const presetsHelp = `Usage:
+  opencode-kit presets [options]
+
+Options:
+  --json                Print presets as JSON
+  --user-dir DIR        Use a custom user modules/presets root
   --help, -h            Show this help
 `
 
 const buildHelp = `Usage:
-  opencode-kit build <profile> [options]
+  opencode-kit build [preset|module...] [options]
 
 Options:
   --out DIR             Write the resolved tree instead of printing JSON
-  --assets-dir DIR      Use a custom user assets directory
-  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
+  --user-dir DIR        Use a custom user modules/presets root
   --help, -h            Show this help
 `
 
@@ -116,7 +126,7 @@ Options:
   --dry-run             Show planned actions without changing files
   --restart-service     Run opencode service restart after refreshing
   --config-dir DIR      Use a custom OpenCode config directory
-  --assets-dir DIR      Override the recorded user assets directory
+  --user-dir DIR        Override the recorded user content directory
   --help, -h            Show this help
 `
 
@@ -128,18 +138,17 @@ Options:
   --schema-file PATH    Validate against a local JSON schema file
   --json                Print machine-readable JSON
   --config-dir DIR      Use a custom OpenCode config directory
-  --assets-dir DIR      Override the recorded user assets directory
+  --user-dir DIR        Override the recorded user content directory
   --fix                 Repair safe issues found by doctor
   --dry-run             Show repair actions without changing files
   --help, -h            Show this help
 `
 
 const diffHelp = `Usage:
-  opencode-kit diff [profile] [options]
+  opencode-kit diff [preset|module...] [options]
 
 Options:
-  --assets-dir DIR      Override the recorded user assets directory
-  --overlay FILE        Merge a JSON/JSONC config overlay (repeatable)
+  --user-dir DIR        Use a custom user modules/presets root
   --config-dir DIR      Use a custom OpenCode config directory
   --json                Print machine-readable JSON
   --exit-code           Exit with status 1 when differences exist
@@ -161,7 +170,7 @@ const uninstallHelp = `Usage:
 
 Options:
   --dry-run             Show planned actions without changing files
-  --purge               Also remove managed profile data
+  --purge               Also remove managed module data
   --config-dir DIR      Use a custom OpenCode config directory
   --help, -h            Show this help
 `
@@ -185,12 +194,12 @@ Options:
 `
 
 const driftHelp = `Usage:
-  opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--assets-dir DIR] [--help]
+  opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--modules-dir DIR] [--help]
 
 Options:
   --record              Record current upstream hashes into the manifest
   --upstream-dir DIR    Directory containing upstream copies (default: ~/.agents/skills)
-  --assets-dir DIR      Repository/assets directory (default: current directory)
+  --modules-dir DIR     Repository checkout containing modules/ (default: current directory)
   --quiet               Suppress the success message
   --help, -h            Show this help
 `
@@ -247,12 +256,7 @@ func parseFlags(args []string, spec map[string]flagType) (parsedArgs, error) {
 			if value == "" {
 				return parsedArgs{}, fmt.Errorf("option --%s requires a value", name)
 			}
-			if kind == flagStringSlice {
-				existing, _ := result.flags[name].([]string)
-				result.flags[name] = append(existing, value)
-			} else {
-				result.flags[name] = value
-			}
+			result.flags[name] = value
 			index++
 			continue
 		}
@@ -280,11 +284,6 @@ func stringFlag(flags map[string]any, name string) string {
 		return value
 	}
 	return ""
-}
-
-func stringListFlag(flags map[string]any, name string) []string {
-	values, _ := flags[name].([]string)
-	return values
 }
 
 func boolFlag(flags map[string]any, name string) bool {
@@ -354,6 +353,9 @@ func importKit(options Options) (Options, error) {
 	if options.Env == nil {
 		options.Env = install.EnvFromOS()
 	}
+	if options.Stdin == nil {
+		options.Stdin = os.Stdin
+	}
 	if options.Stdout == nil {
 		options.Stdout = os.Stdout
 	}
@@ -366,7 +368,7 @@ func importKit(options Options) (Options, error) {
 func runInstall(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
-		"assets-dir": flagString, "overlay": flagStringSlice, "help": flagBoolean,
+		"user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -375,22 +377,26 @@ func runInstall(args []string, options Options) error {
 		printHelp(options.Stdout, installHelp)
 		return nil
 	}
-	if len(parsed.positionals) > 1 {
-		return fmt.Errorf("install accepts at most one profile name")
+	userDir := stringFlag(parsed.flags, "user-dir")
+	names := parsed.positionals
+	if len(names) == 0 {
+		userFS, err := install.ResolveUserFS(options.Assets, options.Env, userDir)
+		if err != nil {
+			return err
+		}
+		names, err = promptInstallNames(options.Stdin, options.Stdout, userFS)
+		if err != nil {
+			return err
+		}
 	}
-	profile := "default"
-	if len(parsed.positionals) == 1 {
-		profile = parsed.positionals[0]
-	}
-	result, err := install.InstallProfile(install.InstallOptions{
-		Profile:        profile,
+	result, err := install.Install(install.InstallOptions{
+		Names:          names,
 		Force:          boolFlag(parsed.flags, "force"),
 		DryRun:         boolFlag(parsed.flags, "dry-run"),
 		RestartService: boolFlag(parsed.flags, "restart-service"),
 		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
 		Assets:         options.Assets,
-		AssetsDir:      stringFlag(parsed.flags, "assets-dir"),
-		Overlays:       stringListFlag(parsed.flags, "overlay"),
+		UserDir:        userDir,
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -401,42 +407,72 @@ func runInstall(args []string, options Options) error {
 	return nil
 }
 
-func runProfiles(args []string, options Options) error {
+func runModules(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"json": flagBoolean, "assets-dir": flagString, "help": flagBoolean,
+		"json": flagBoolean, "user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
-		printHelp(options.Stdout, profilesHelp)
+		printHelp(options.Stdout, modulesHelp)
 		return nil
 	}
-	if err := rejectPositionals("profiles", parsed); err != nil {
+	if err := rejectPositionals("modules", parsed); err != nil {
 		return err
 	}
-	assetFS, err := install.ResolveAssetsFS(options.Assets, options.Env, stringFlag(parsed.flags, "assets-dir"))
+	userFS, err := install.ResolveUserFS(options.Assets, options.Env, stringFlag(parsed.flags, "user-dir"))
 	if err != nil {
 		return err
 	}
-	profiles, err := assets.ListProfiles(assetFS)
+	modules, err := assets.ListModules(userFS)
 	if err != nil {
 		return err
 	}
 	if boolFlag(parsed.flags, "json") {
-		return printJSON(options.Stdout, profiles)
+		return printJSON(options.Stdout, modules)
 	}
-	for _, profile := range profiles {
-		inheritance := ""
-		if profile.Extends != "" {
-			inheritance = fmt.Sprintf(" (extends %s)", profile.Extends)
+	for _, module := range modules {
+		fmt.Fprintln(options.Stdout, module.Name)
+		if module.Description != "" {
+			fmt.Fprintf(options.Stdout, "  %s\n", module.Description)
 		}
-		fmt.Fprintf(options.Stdout, "%s%s\n", profile.Name, inheritance)
-		if profile.Description != "" {
-			fmt.Fprintf(options.Stdout, "  %s\n", profile.Description)
+	}
+	return nil
+}
+
+func runPresets(args []string, options Options) error {
+	parsed, err := parseFlags(args, map[string]flagType{
+		"json": flagBoolean, "user-dir": flagString, "help": flagBoolean,
+	})
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "help") {
+		printHelp(options.Stdout, presetsHelp)
+		return nil
+	}
+	if err := rejectPositionals("presets", parsed); err != nil {
+		return err
+	}
+	userFS, err := install.ResolveUserFS(options.Assets, options.Env, stringFlag(parsed.flags, "user-dir"))
+	if err != nil {
+		return err
+	}
+	presets, err := assets.ListPresets(userFS)
+	if err != nil {
+		return err
+	}
+	if boolFlag(parsed.flags, "json") {
+		return printJSON(options.Stdout, presets)
+	}
+	for _, preset := range presets {
+		fmt.Fprintln(options.Stdout, preset.Name)
+		if preset.Description != "" {
+			fmt.Fprintf(options.Stdout, "  %s\n", preset.Description)
 		}
-		if len(profile.Components) > 0 {
-			fmt.Fprintf(options.Stdout, "  components: %s\n", strings.Join(profile.Components, ", "))
+		if len(preset.Modules) > 0 {
+			fmt.Fprintf(options.Stdout, "  modules: %s\n", strings.Join(preset.Modules, ", "))
 		}
 	}
 	return nil
@@ -444,7 +480,7 @@ func runProfiles(args []string, options Options) error {
 
 func runBuild(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"out": flagString, "assets-dir": flagString, "overlay": flagStringSlice, "help": flagBoolean,
+		"out": flagString, "user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -453,22 +489,18 @@ func runBuild(args []string, options Options) error {
 		printHelp(options.Stdout, buildHelp)
 		return nil
 	}
-	if len(parsed.positionals) != 1 {
-		return fmt.Errorf("usage: opencode-kit build <profile> [options]")
+	if len(parsed.positionals) == 0 {
+		return fmt.Errorf("usage: opencode-kit build [preset|module...] [options]")
 	}
-	assetFS, err := install.ResolveAssetsFS(options.Assets, options.Env, stringFlag(parsed.flags, "assets-dir"))
+	userFS, err := install.ResolveUserFS(options.Assets, options.Env, stringFlag(parsed.flags, "user-dir"))
 	if err != nil {
 		return err
 	}
-	resolved, err := assets.ResolveProfile(assetFS, parsed.positionals[0])
+	moduleIDs, err := assets.ResolveNames(userFS, parsed.positionals)
 	if err != nil {
 		return err
 	}
-	overlays, err := install.ResolveOverlayPaths(stringListFlag(parsed.flags, "overlay"))
-	if err != nil {
-		return err
-	}
-	resolved, err = assets.ApplyConfigOverlays(resolved, overlays)
+	resolved, err := assets.ResolveModules(userFS, moduleIDs)
 	if err != nil {
 		return err
 	}
@@ -499,10 +531,10 @@ func runBuild(args []string, options Options) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := install.WriteResolvedProfile(resolved, outDir); err != nil {
+	if err := install.WriteResolved(resolved, outDir); err != nil {
 		return err
 	}
-	fmt.Fprintf(options.Stdout, "Built profile %q in %s\n", resolved.Profile, outDir)
+	fmt.Fprintf(options.Stdout, "Built modules in %s\n", outDir)
 	return nil
 }
 
@@ -518,7 +550,7 @@ func runStatus(args []string, options Options) error {
 	if err := rejectPositionals("status", parsed); err != nil {
 		return err
 	}
-	result, err := install.StatusProfile(options.Env, stringFlag(parsed.flags, "config-dir"))
+	result, err := install.Status(options.Env, stringFlag(parsed.flags, "config-dir"))
 	if err != nil {
 		return err
 	}
@@ -529,7 +561,7 @@ func runStatus(args []string, options Options) error {
 	} else if !result.Installed {
 		fmt.Fprintln(options.Stdout, "Not installed.")
 	} else {
-		fmt.Fprintf(options.Stdout, "Profile: %s\n", result.Profile)
+		fmt.Fprintf(options.Stdout, "Modules: %s\n", strings.Join(result.Modules, ", "))
 		fmt.Fprintf(options.Stdout, "Managed tree: %s\n", result.OutputDir)
 		fmt.Fprintf(options.Stdout, "Updated: %s\n", result.UpdatedAt)
 		for _, entry := range result.Entries {
@@ -556,7 +588,7 @@ func (e *exitError) Error() string { return "" }
 func runRefresh(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
-		"assets-dir": flagString, "help": flagBoolean,
+		"user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -568,12 +600,12 @@ func runRefresh(args []string, options Options) error {
 	if err := rejectPositionals("refresh", parsed); err != nil {
 		return err
 	}
-	result, err := install.RefreshProfile(install.RefreshOptions{
+	result, err := install.Refresh(install.RefreshOptions{
 		DryRun:         boolFlag(parsed.flags, "dry-run"),
 		RestartService: boolFlag(parsed.flags, "restart-service"),
 		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
 		Assets:         options.Assets,
-		AssetsDir:      stringFlag(parsed.flags, "assets-dir"),
+		UserDir:        stringFlag(parsed.flags, "user-dir"),
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -587,7 +619,7 @@ func runRefresh(args []string, options Options) error {
 func runDoctor(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString,
-		"assets-dir": flagString, "fix": flagBoolean, "dry-run": flagBoolean, "help": flagBoolean,
+		"user-dir": flagString, "fix": flagBoolean, "dry-run": flagBoolean, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -609,11 +641,11 @@ func runDoctor(args []string, options Options) error {
 		return err
 	}
 	if fix {
-		result, err := install.RepairProfile(install.RepairOptions{
+		result, err := install.Repair(install.RepairOptions{
 			ConfigDir:   stringFlag(parsed.flags, "config-dir"),
 			Env:         options.Env,
 			Assets:      options.Assets,
-			AssetsDir:   stringFlag(parsed.flags, "assets-dir"),
+			UserDir:     stringFlag(parsed.flags, "user-dir"),
 			Schema:      loadedSchema,
 			SchemaLabel: schemaLabel,
 			DryRun:      dryRun,
@@ -635,11 +667,11 @@ func runDoctor(args []string, options Options) error {
 		}
 		return &exitError{code: 1}
 	}
-	result, err := install.DoctorProfile(install.DoctorOptions{
+	result, err := install.Doctor(install.DoctorOptions{
 		ConfigDir:   stringFlag(parsed.flags, "config-dir"),
 		Env:         options.Env,
 		Assets:      options.Assets,
-		AssetsDir:   stringFlag(parsed.flags, "assets-dir"),
+		UserDir:     stringFlag(parsed.flags, "user-dir"),
 		Schema:      loadedSchema,
 		SchemaLabel: schemaLabel,
 	})
@@ -661,7 +693,7 @@ func runDoctor(args []string, options Options) error {
 
 func runDiff(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"assets-dir": flagString, "overlay": flagStringSlice, "config-dir": flagString,
+		"user-dir": flagString, "config-dir": flagString,
 		"json": flagBoolean, "exit-code": flagBoolean, "help": flagBoolean,
 	})
 	if err != nil {
@@ -671,20 +703,12 @@ func runDiff(args []string, options Options) error {
 		printHelp(options.Stdout, diffHelp)
 		return nil
 	}
-	if len(parsed.positionals) > 1 {
-		return fmt.Errorf("diff accepts at most one profile name")
-	}
-	profile := ""
-	if len(parsed.positionals) == 1 {
-		profile = parsed.positionals[0]
-	}
-	result, err := install.DiffProfile(install.DiffOptions{
-		Profile:   profile,
+	result, err := install.Diff(install.DiffOptions{
+		Names:     parsed.positionals,
 		ConfigDir: stringFlag(parsed.flags, "config-dir"),
 		Env:       options.Env,
 		Assets:    options.Assets,
-		AssetsDir: stringFlag(parsed.flags, "assets-dir"),
-		Overlays:  stringListFlag(parsed.flags, "overlay"),
+		UserDir:   stringFlag(parsed.flags, "user-dir"),
 	})
 	if err != nil {
 		return err
@@ -696,7 +720,7 @@ func runDiff(args []string, options Options) error {
 	} else if !result.HasDifferences {
 		fmt.Fprintln(options.Stdout, "No differences.")
 	} else {
-		fmt.Fprintf(options.Stdout, "Diff: current %s -> target %s\n", result.CurrentProfile, result.Profile)
+		fmt.Fprintf(options.Stdout, "Diff: current %s -> target %s\n", strings.Join(result.CurrentModules, ", "), strings.Join(result.Modules, ", "))
 		if result.ConfigChanged {
 			fmt.Fprint(options.Stdout, result.ConfigDiff)
 		}
@@ -777,7 +801,7 @@ func runUninstall(args []string, options Options) error {
 	if err := rejectPositionals("uninstall", parsed); err != nil {
 		return err
 	}
-	messages, _, err := install.UninstallProfile(install.UninstallOptions{
+	messages, _, err := install.Uninstall(install.UninstallOptions{
 		DryRun:    boolFlag(parsed.flags, "dry-run"),
 		Purge:     boolFlag(parsed.flags, "purge"),
 		ConfigDir: stringFlag(parsed.flags, "config-dir"),
@@ -826,7 +850,7 @@ func runUpdate(args []string, options Options) error {
 
 func runDrift(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"record": flagBoolean, "quiet": flagBoolean, "upstream-dir": flagString, "assets-dir": flagString, "help": flagBoolean,
+		"record": flagBoolean, "quiet": flagBoolean, "upstream-dir": flagString, "modules-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -838,11 +862,11 @@ func runDrift(args []string, options Options) error {
 	if err := rejectPositionals("drift", parsed); err != nil {
 		return err
 	}
-	assetsDir := stringFlag(parsed.flags, "assets-dir")
-	if assetsDir == "" {
-		assetsDir = "."
+	modulesDir := stringFlag(parsed.flags, "modules-dir")
+	if modulesDir == "" {
+		modulesDir = "."
 	}
-	assetsDir, err = filepath.Abs(assetsDir)
+	modulesDir, err = filepath.Abs(modulesDir)
 	if err != nil {
 		return err
 	}
@@ -862,7 +886,7 @@ func runDrift(args []string, options Options) error {
 			return err
 		}
 	}
-	result, err := drift.Check(assetsDir, upstreamDir, boolFlag(parsed.flags, "record"), boolFlag(parsed.flags, "quiet"))
+	result, err := drift.Check(modulesDir, upstreamDir, boolFlag(parsed.flags, "record"), boolFlag(parsed.flags, "quiet"))
 	if err != nil {
 		return err
 	}
@@ -908,8 +932,10 @@ func Run(args []string, options Options) int {
 	switch args[0] {
 	case "install":
 		runErr = runInstall(args[1:], options)
-	case "profiles":
-		runErr = runProfiles(args[1:], options)
+	case "modules":
+		runErr = runModules(args[1:], options)
+	case "presets":
+		runErr = runPresets(args[1:], options)
 	case "build":
 		runErr = runBuild(args[1:], options)
 	case "status":

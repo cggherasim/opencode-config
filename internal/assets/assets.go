@@ -34,16 +34,26 @@ var managedEntrySet = func() map[string]bool {
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-type ProfileManifest struct {
+type ModuleManifest struct {
 	Name        string
 	Description string
-	Extends     string
-	Components  []string
 }
 
-type ComponentManifest struct {
+type PresetManifest struct {
 	Name        string
 	Description string
+	Modules     []string
+}
+
+type ModuleSummary struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+type PresetSummary struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Modules     []string `json:"modules"`
 }
 
 type ResolvedFile struct {
@@ -51,24 +61,10 @@ type ResolvedFile struct {
 	Mode fs.FileMode
 }
 
-type ResolvedProfile struct {
-	Profile      string
-	ProfileChain []string
-	Components   []string
-	Config       map[string]any
-	Files        map[string]ResolvedFile
-}
-
-type ProfileSummary struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description,omitempty"`
-	Extends     string   `json:"extends,omitempty"`
-	Components  []string `json:"components"`
-}
-
-type operation struct {
-	kind string
-	id   string
+type Resolved struct {
+	Modules []string
+	Config  map[string]any
+	Files   map[string]ResolvedFile
 }
 
 func listDirectories(fsys fs.FS, dir string) ([]string, error) {
@@ -94,55 +90,6 @@ func validateID(id, kind string) error {
 		return fmt.Errorf("invalid %s id %q: use lowercase letters, digits, and hyphens", kind, id)
 	}
 	return nil
-}
-
-func readMetadataFile(fsys fs.FS, dir, baseName, label string) ([]byte, error) {
-	jsonPath := path.Join(dir, baseName+".json")
-	jsoncPath := path.Join(dir, baseName+".jsonc")
-	_, jsonErr := fs.Stat(fsys, jsonPath)
-	_, jsoncErr := fs.Stat(fsys, jsoncPath)
-	hasJSON := jsonErr == nil
-	hasJSONC := jsoncErr == nil
-	if hasJSON && hasJSONC {
-		return nil, fmt.Errorf("both %s.json and %s.jsonc exist in %s", baseName, baseName, dir)
-	}
-	if !hasJSON && !hasJSONC {
-		return nil, fmt.Errorf("missing %s.json or %s.jsonc in %s", baseName, baseName, dir)
-	}
-	filePath := jsonPath
-	if hasJSONC {
-		filePath = jsoncPath
-	}
-	data, err := fs.ReadFile(fsys, filePath)
-	if err != nil {
-		return nil, err
-	}
-	_ = label
-	return data, nil
-}
-
-func readOptionalConfigFragment(fsys fs.FS, dir, label string) (map[string]any, error) {
-	jsonPath := path.Join(dir, "config.json")
-	jsoncPath := path.Join(dir, "config.jsonc")
-	_, jsonErr := fs.Stat(fsys, jsonPath)
-	_, jsoncErr := fs.Stat(fsys, jsoncPath)
-	hasJSON := jsonErr == nil
-	hasJSONC := jsoncErr == nil
-	if hasJSON && hasJSONC {
-		return nil, fmt.Errorf("both config.json and config.jsonc exist in %s", dir)
-	}
-	if !hasJSON && !hasJSONC {
-		return nil, nil
-	}
-	filePath := jsonPath
-	if hasJSONC {
-		filePath = jsoncPath
-	}
-	data, err := fs.ReadFile(fsys, filePath)
-	if err != nil {
-		return nil, err
-	}
-	return jsonc.ParseObject(data, label)
 }
 
 func validateKnownKeys(raw map[string]any, allowed []string, label string) error {
@@ -175,121 +122,235 @@ func optionalString(raw map[string]any, key string) (string, bool, error) {
 	return text, true, nil
 }
 
-func LoadProfileManifest(fsys fs.FS, profileID string) (ProfileManifest, error) {
-	if err := validateID(profileID, "profile"); err != nil {
-		return ProfileManifest{}, err
+func LoadModuleManifest(fsys fs.FS, moduleID string) (ModuleManifest, error) {
+	if err := validateID(moduleID, "module"); err != nil {
+		return ModuleManifest{}, err
 	}
-	dir := path.Join("profiles", profileID)
+	dir := path.Join("modules", moduleID)
 	info, err := fs.Stat(fsys, dir)
 	if errors.Is(err, fs.ErrNotExist) || err != nil || !info.IsDir() {
-		return ProfileManifest{}, fmt.Errorf("profile not found: %s", profileID)
+		return ModuleManifest{}, fmt.Errorf("module not found: %s", moduleID)
 	}
-	data, err := readMetadataFile(fsys, dir, "profile", fmt.Sprintf("profiles/%s/profile.json", profileID))
+	filePath := path.Join(dir, "module.json")
+	data, err := fs.ReadFile(fsys, filePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ModuleManifest{}, fmt.Errorf("missing module.json in %s", dir)
+	}
 	if err != nil {
-		return ProfileManifest{}, err
+		return ModuleManifest{}, err
 	}
-	raw, err := jsonc.ParseObject(data, fmt.Sprintf("profiles/%s/profile.json", profileID))
+	raw, err := jsonc.ParseObject(data, filePath)
 	if err != nil {
-		return ProfileManifest{}, err
+		return ModuleManifest{}, err
 	}
-	if err := validateKnownKeys(raw, []string{"name", "description", "extends", "components"}, fmt.Sprintf("profile %q", profileID)); err != nil {
-		return ProfileManifest{}, err
+	if err := validateKnownKeys(raw, []string{"name", "description"}, fmt.Sprintf("module %q", moduleID)); err != nil {
+		return ModuleManifest{}, err
 	}
-	var manifest ProfileManifest
+	manifest := ModuleManifest{Name: moduleID}
 	if name, exists, err := optionalString(raw, "name"); err != nil {
-		return ProfileManifest{}, fmt.Errorf("profile %q name must be a string", profileID)
+		return ModuleManifest{}, fmt.Errorf("module %q name must be a string", moduleID)
 	} else if exists {
-		if name != profileID {
-			return ProfileManifest{}, fmt.Errorf("profile %q name must match its directory", profileID)
+		if name != moduleID {
+			return ModuleManifest{}, fmt.Errorf("module %q name must match its directory", moduleID)
 		}
 		manifest.Name = name
 	}
 	if description, exists, err := optionalString(raw, "description"); err != nil {
-		return ProfileManifest{}, fmt.Errorf("profile %q description must be a string", profileID)
+		return ModuleManifest{}, fmt.Errorf("module %q description must be a string", moduleID)
 	} else if exists {
 		manifest.Description = description
-	}
-	if extends, exists, err := optionalString(raw, "extends"); err != nil {
-		return ProfileManifest{}, fmt.Errorf("profile %q extends must be a string", profileID)
-	} else if exists {
-		manifest.Extends = extends
-	}
-	if componentsRaw, exists := raw["components"]; exists {
-		list, ok := componentsRaw.([]any)
-		if !ok {
-			return ProfileManifest{}, fmt.Errorf("profile %q components must be an array of strings", profileID)
-		}
-		for _, item := range list {
-			text, ok := item.(string)
-			if !ok {
-				return ProfileManifest{}, fmt.Errorf("profile %q components must be an array of strings", profileID)
-			}
-			manifest.Components = append(manifest.Components, text)
-		}
 	}
 	return manifest, nil
 }
 
-func ListProfiles(fsys fs.FS) ([]ProfileSummary, error) {
-	names, err := listDirectories(fsys, "profiles")
+func ListModules(fsys fs.FS) ([]ModuleSummary, error) {
+	names, err := listDirectories(fsys, "modules")
 	if err != nil {
 		return nil, err
 	}
-	summaries := make([]ProfileSummary, 0, len(names))
+	summaries := make([]ModuleSummary, 0, len(names))
 	for _, name := range names {
-		manifest, err := LoadProfileManifest(fsys, name)
+		manifest, err := LoadModuleManifest(fsys, name)
 		if err != nil {
 			return nil, err
 		}
-		components := append([]string{}, manifest.Components...)
-		if components == nil {
-			components = []string{}
-		}
-		summaries = append(summaries, ProfileSummary{
+		summaries = append(summaries, ModuleSummary{
 			Name:        name,
 			Description: manifest.Description,
-			Extends:     manifest.Extends,
-			Components:  components,
 		})
 	}
 	return summaries, nil
 }
 
-func LoadComponentManifest(fsys fs.FS, componentID string) (ComponentManifest, error) {
-	if err := validateID(componentID, "component"); err != nil {
-		return ComponentManifest{}, err
+func LoadPresetManifest(fsys fs.FS, presetID string) (PresetManifest, error) {
+	if err := validateID(presetID, "preset"); err != nil {
+		return PresetManifest{}, err
 	}
-	dir := path.Join("components", componentID)
-	info, err := fs.Stat(fsys, dir)
-	if errors.Is(err, fs.ErrNotExist) || err != nil || !info.IsDir() {
-		return ComponentManifest{}, fmt.Errorf("component not found: %s", componentID)
+	filePath := path.Join("presets", presetID+".json")
+	data, err := fs.ReadFile(fsys, filePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return PresetManifest{}, fmt.Errorf("preset not found: %s", presetID)
 	}
-	data, err := readMetadataFile(fsys, dir, "component", fmt.Sprintf("components/%s/component.json", componentID))
 	if err != nil {
-		return ComponentManifest{}, err
+		return PresetManifest{}, err
 	}
-	raw, err := jsonc.ParseObject(data, fmt.Sprintf("components/%s/component.json", componentID))
+	raw, err := jsonc.ParseObject(data, filePath)
 	if err != nil {
-		return ComponentManifest{}, err
+		return PresetManifest{}, err
 	}
-	if err := validateKnownKeys(raw, []string{"name", "description"}, fmt.Sprintf("component %q", componentID)); err != nil {
-		return ComponentManifest{}, err
+	if err := validateKnownKeys(raw, []string{"name", "description", "modules"}, fmt.Sprintf("preset %q", presetID)); err != nil {
+		return PresetManifest{}, err
 	}
-	var manifest ComponentManifest
+	manifest := PresetManifest{Name: presetID}
 	if name, exists, err := optionalString(raw, "name"); err != nil {
-		return ComponentManifest{}, fmt.Errorf("component %q name must be a string", componentID)
+		return PresetManifest{}, fmt.Errorf("preset %q name must be a string", presetID)
 	} else if exists {
-		if name != componentID {
-			return ComponentManifest{}, fmt.Errorf("component %q name must match its directory", componentID)
+		if name != presetID {
+			return PresetManifest{}, fmt.Errorf("preset %q name must match its file name", presetID)
 		}
 		manifest.Name = name
 	}
 	if description, exists, err := optionalString(raw, "description"); err != nil {
-		return ComponentManifest{}, fmt.Errorf("component %q description must be a string", componentID)
+		return PresetManifest{}, fmt.Errorf("preset %q description must be a string", presetID)
 	} else if exists {
 		manifest.Description = description
 	}
+	modulesRaw, exists := raw["modules"]
+	if !exists {
+		return PresetManifest{}, fmt.Errorf("preset %q must list modules", presetID)
+	}
+	list, ok := modulesRaw.([]any)
+	if !ok {
+		return PresetManifest{}, fmt.Errorf("preset %q modules must be an array of strings", presetID)
+	}
+	if len(list) == 0 {
+		return PresetManifest{}, fmt.Errorf("preset %q must list at least one module", presetID)
+	}
+	for _, item := range list {
+		text, ok := item.(string)
+		if !ok {
+			return PresetManifest{}, fmt.Errorf("preset %q modules must be an array of strings", presetID)
+		}
+		if err := validateID(text, "module"); err != nil {
+			return PresetManifest{}, fmt.Errorf("preset %q: %w", presetID, err)
+		}
+		manifest.Modules = append(manifest.Modules, text)
+	}
 	return manifest, nil
+}
+
+func ListPresets(fsys fs.FS) ([]PresetSummary, error) {
+	entries, err := fs.ReadDir(fsys, "presets")
+	if errors.Is(err, fs.ErrNotExist) {
+		return []PresetSummary{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		ids = append(ids, strings.TrimSuffix(entry.Name(), ".json"))
+	}
+	sort.Strings(ids)
+	summaries := make([]PresetSummary, 0, len(ids))
+	for _, id := range ids {
+		manifest, err := LoadPresetManifest(fsys, id)
+		if err != nil {
+			return nil, err
+		}
+		modules := append([]string{}, manifest.Modules...)
+		summaries = append(summaries, PresetSummary{
+			Name:        manifest.Name,
+			Description: manifest.Description,
+			Modules:     modules,
+		})
+	}
+	return summaries, nil
+}
+
+// ResolveNames expands preset names and module names into a deduplicated,
+// ordered module list.
+func ResolveNames(fsys fs.FS, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no modules or presets selected")
+	}
+	modules, err := ListModules(fsys)
+	if err != nil {
+		return nil, err
+	}
+	presets, err := ListPresets(fsys)
+	if err != nil {
+		return nil, err
+	}
+	moduleSet := make(map[string]bool, len(modules))
+	for _, module := range modules {
+		moduleSet[module.Name] = true
+	}
+	presetModules := make(map[string][]string, len(presets))
+	for _, preset := range presets {
+		presetModules[preset.Name] = preset.Modules
+	}
+	var result []string
+	seen := map[string]bool{}
+	for _, rawName := range names {
+		name := strings.TrimSpace(rawName)
+		if name == "" {
+			return nil, fmt.Errorf("empty module or preset name")
+		}
+		_, isModule := moduleSet[name]
+		preset, isPreset := presetModules[name]
+		if isModule && isPreset {
+			return nil, fmt.Errorf("name %q matches both a module and a preset", name)
+		}
+		if isPreset {
+			for _, moduleID := range preset {
+				if !seen[moduleID] {
+					seen[moduleID] = true
+					result = append(result, moduleID)
+				}
+			}
+			continue
+		}
+		if isModule {
+			if !seen[name] {
+				seen[name] = true
+				result = append(result, name)
+			}
+			continue
+		}
+		return nil, fmt.Errorf("unknown module or preset: %s", name)
+	}
+	if len(result) == 0 {
+		return nil, fmt.Errorf("selection contains no modules")
+	}
+	return result, nil
+}
+
+func readOptionalConfigFragment(fsys fs.FS, dir, label string) (map[string]any, error) {
+	jsonPath := path.Join(dir, "config.json")
+	jsoncPath := path.Join(dir, "config.jsonc")
+	_, jsonErr := fs.Stat(fsys, jsonPath)
+	_, jsoncErr := fs.Stat(fsys, jsoncPath)
+	hasJSON := jsonErr == nil
+	hasJSONC := jsoncErr == nil
+	if hasJSON && hasJSONC {
+		return nil, fmt.Errorf("both config.json and config.jsonc exist in %s", dir)
+	}
+	if !hasJSON && !hasJSONC {
+		return nil, nil
+	}
+	filePath := jsonPath
+	if hasJSONC {
+		filePath = jsoncPath
+	}
+	data, err := fs.ReadFile(fsys, filePath)
+	if err != nil {
+		return nil, err
+	}
+	return jsonc.ParseObject(data, label)
 }
 
 func collectFiles(fsys fs.FS, sourceDir, origin string, files map[string]ResolvedFile) error {
@@ -345,16 +406,16 @@ func validateFileMap(files map[string]ResolvedFile) error {
 	sort.Strings(keys)
 	for _, relative := range keys {
 		if relative == "" || strings.HasPrefix(relative, "/") || strings.Contains(relative, "\\") {
-			return fmt.Errorf("invalid file path in resolved profile: %s", relative)
+			return fmt.Errorf("invalid file path in resolved modules: %s", relative)
 		}
 		segments := strings.Split(relative, "/")
 		for _, segment := range segments {
 			if segment == "" || segment == "." || segment == ".." {
-				return fmt.Errorf("invalid file path in resolved profile: %s", relative)
+				return fmt.Errorf("invalid file path in resolved modules: %s", relative)
 			}
 		}
 		if relative == "opencode.json" {
-			return fmt.Errorf("component files may not provide opencode.json; use a config fragment instead")
+			return fmt.Errorf("module files may not provide opencode.json; use a config fragment instead")
 		}
 		if !managedEntrySet[segments[0]] {
 			return fmt.Errorf("unsupported top-level entry %q in resolved files (path: %s)", segments[0], relative)
@@ -369,98 +430,48 @@ func validateFileMap(files map[string]ResolvedFile) error {
 		for i := 1; i < len(segments); i++ {
 			prefix := strings.Join(segments[:i], "/")
 			if pathSet[prefix] {
-				return fmt.Errorf("file/directory conflict in resolved profile: %q and %q", prefix, relative)
+				return fmt.Errorf("file/directory conflict in resolved modules: %q and %q", prefix, relative)
 			}
 		}
 	}
 	return nil
 }
 
-func ResolveProfile(fsys fs.FS, profileID string) (ResolvedProfile, error) {
-	var operations []operation
-	var profileChain []string
-	var activeStack []string
-
-	var visitProfile func(string) error
-	visitProfile = func(id string) error {
-		for _, active := range activeStack {
-			if active == id {
-				return fmt.Errorf("profile inheritance cycle: %s -> %s", strings.Join(activeStack, " -> "), id)
-			}
-		}
-		manifest, err := LoadProfileManifest(fsys, id)
-		if err != nil {
-			return err
-		}
-		activeStack = append(activeStack, id)
-		if manifest.Extends != "" {
-			if err := visitProfile(manifest.Extends); err != nil {
-				return err
-			}
-		}
-		for _, component := range manifest.Components {
-			if _, err := LoadComponentManifest(fsys, component); err != nil {
-				return err
-			}
-			operations = append(operations, operation{kind: "component", id: component})
-		}
-		operations = append(operations, operation{kind: "profile", id: id})
-		profileChain = append(profileChain, id)
-		activeStack = activeStack[:len(activeStack)-1]
-		return nil
+func ResolveModules(fsys fs.FS, moduleIDs []string) (Resolved, error) {
+	if len(moduleIDs) == 0 {
+		return Resolved{}, fmt.Errorf("no modules selected")
 	}
-
-	if err := visitProfile(profileID); err != nil {
-		return ResolvedProfile{}, err
-	}
-
 	config := map[string]any{}
 	files := map[string]ResolvedFile{}
-	var components []string
-
-	for _, op := range operations {
-		if op.kind == "component" {
-			dir := path.Join("components", op.id)
-			fragment, err := readOptionalConfigFragment(fsys, dir, fmt.Sprintf("components/%s/config.json", op.id))
-			if err != nil {
-				return ResolvedProfile{}, err
-			}
-			if fragment != nil {
-				config = jsonc.MergeObjects(config, fragment)
-			}
-			if err := collectFiles(fsys, path.Join(dir, "files"), fmt.Sprintf("components/%s", op.id), files); err != nil {
-				return ResolvedProfile{}, err
-			}
-			components = append(components, op.id)
-		} else {
-			dir := path.Join("profiles", op.id)
-			fragment, err := readOptionalConfigFragment(fsys, dir, fmt.Sprintf("profiles/%s/config.json", op.id))
-			if err != nil {
-				return ResolvedProfile{}, err
-			}
-			if fragment != nil {
-				config = jsonc.MergeObjects(config, fragment)
-			}
-			if err := collectFiles(fsys, path.Join(dir, "files"), fmt.Sprintf("profiles/%s", op.id), files); err != nil {
-				return ResolvedProfile{}, err
-			}
+	var resolvedModules []string
+	for _, moduleID := range moduleIDs {
+		if _, err := LoadModuleManifest(fsys, moduleID); err != nil {
+			return Resolved{}, err
 		}
+		dir := path.Join("modules", moduleID)
+		fragment, err := readOptionalConfigFragment(fsys, dir, fmt.Sprintf("modules/%s/config.json", moduleID))
+		if err != nil {
+			return Resolved{}, err
+		}
+		if fragment != nil {
+			config = jsonc.MergeObjects(config, fragment)
+		}
+		if err := collectFiles(fsys, path.Join(dir, "files"), fmt.Sprintf("modules/%s", moduleID), files); err != nil {
+			return Resolved{}, err
+		}
+		resolvedModules = append(resolvedModules, moduleID)
 	}
-
 	if err := validateFileMap(files); err != nil {
-		return ResolvedProfile{}, err
+		return Resolved{}, err
 	}
-
-	return ResolvedProfile{
-		Profile:      profileID,
-		ProfileChain: profileChain,
-		Components:   components,
-		Config:       config,
-		Files:        files,
+	return Resolved{
+		Modules: resolvedModules,
+		Config:  config,
+		Files:   files,
 	}, nil
 }
 
-func TopLevelEntries(resolved ResolvedProfile) []string {
+func TopLevelEntries(resolved Resolved) []string {
 	present := map[string]bool{"opencode.json": true}
 	for relative := range resolved.Files {
 		segments := strings.Split(relative, "/")

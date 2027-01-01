@@ -46,7 +46,7 @@ nfpms:
     vendor: cggherasim
     homepage: https://github.com/cggherasim/opencode-kit
     maintainer: cggherasim
-    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    description: Composable modules, curated presets, and managed configuration for OpenCode
     license: MIT
     formats:
       - deb
@@ -66,9 +66,9 @@ homebrew_casks:
     binaries:
       - opencode-kit
     homepage: https://github.com/cggherasim/opencode-kit
-    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    description: Composable modules, curated presets, and managed configuration for OpenCode
     caveats: |
-      Run `opencode-kit install default --dry-run` to preview the managed configuration.
+      Run `opencode-kit install starter --dry-run` to preview the managed configuration.
     hooks:
       post:
         install_steps: |
@@ -83,7 +83,7 @@ homebrew_casks:
 scoops:
   - name: opencode-kit
     homepage: https://github.com/cggherasim/opencode-kit
-    description: Composable profiles, reusable components, and managed configuration for OpenCode
+    description: Composable modules, curated presets, and managed configuration for OpenCode
     license: MIT
     repository:
       owner: cggherasim

@@ -1,7 +1,7 @@
 # Security policy
 
 `opencode-kit` manages OpenCode configuration files and symlinks in your user
-config directory. Treat profiles and components as trusted code: local plugins,
+config directory. Treat modules and presets as trusted local configuration: local plugins,
 command shell blocks, and MCP server definitions can execute with your user
 permissions.
 

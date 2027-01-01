@@ -99,8 +99,8 @@ func compare(expected map[string]string, actual map[string]string) (missing, add
 }
 
 func Check(assetsDir, upstreamDir string, record, quiet bool) (Result, error) {
-	manifestPath := filepath.Join(assetsDir, "components", "skills-overrides", "manifest.json")
-	overridesDir := filepath.Join(assetsDir, "components", "skills-overrides", "files", "skills")
+	manifestPath := filepath.Join(assetsDir, "modules", "skill-overrides", "manifest.json")
+	overridesDir := filepath.Join(assetsDir, "modules", "skill-overrides", "files", "skills")
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

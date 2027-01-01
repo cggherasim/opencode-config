@@ -1,8 +1,8 @@
 # Security
 
 `opencode-kit` manages files in your OpenCode configuration directory. Treat
-built-in, user-provided, and `--assets-dir` profiles/components, plus
-`--overlay` files, as trusted local configuration.
+built-in and user-provided modules and presets (`--user-dir`) as trusted local
+configuration.
 
 ## Trust boundaries
 
@@ -13,15 +13,15 @@ built-in, user-provided, and `--assets-dir` profiles/components, plus
 - `plugins/` entries can execute code.
 - `skills/` entries contain instructions and helper scripts.
 
-Review community components and third-party skill overrides before enabling
-them. Do not install profiles from untrusted sources.
+Review community modules and third-party skill overrides before enabling them.
+Do not install modules or presets from untrusted sources.
 
 ## Managed writes
 
 The CLI:
 
 - links only allow-listed root entries;
-- rejects path traversal and symlinks inside component file trees;
+- rejects path traversal and symlinks inside module file trees;
 - blocks overwriting non-owned paths unless `--force` is used;
 - backs up replaced paths to timestamped sibling paths;
 - records owned symlinks in state and removes only owned links on uninstall;

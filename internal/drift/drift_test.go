@@ -17,15 +17,15 @@ func digest(text string) string {
 
 func TestDriftAndRecord(t *testing.T) {
 	root := t.TempDir()
-	component := filepath.Join(root, "components", "skills-overrides")
-	overrideDir := filepath.Join(component, "files", "skills", "demo")
+	moduleDir := filepath.Join(root, "modules", "skill-overrides")
+	overrideDir := filepath.Join(moduleDir, "files", "skills", "demo")
 	if err := os.MkdirAll(overrideDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(overrideDir, "SKILL.md"), []byte("local demo"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manifestPath := filepath.Join(component, "manifest.json")
+	manifestPath := filepath.Join(moduleDir, "manifest.json")
 	manifest := Manifest{
 		Version: 1,
 		Skills: map[string]ManifestSkill{

@@ -27,25 +27,24 @@ type StateLink struct {
 
 type State struct {
 	Version        int                  `json:"version"`
-	Profile        string               `json:"profile"`
+	Modules        []string             `json:"modules"`
 	OutputDir      string               `json:"outputDir"`
 	PackageVersion string               `json:"packageVersion"`
 	InstalledAt    string               `json:"installedAt"`
 	UpdatedAt      string               `json:"updatedAt"`
-	AssetsDir      string               `json:"assetsDir,omitempty"`
-	Overlays       []string             `json:"overlays,omitempty"`
+	UserDir        string               `json:"userDir,omitempty"`
 	Links          map[string]StateLink `json:"links"`
 }
 
 type InstallOptions struct {
-	Profile        string
+	Names          []string
+	Modules        []string
 	Force          bool
 	DryRun         bool
 	RestartService bool
 	ConfigDir      string
 	Assets         fs.FS
-	AssetsDir      string
-	Overlays       []string
+	UserDir        string
 	Env            Env
 	Version        string
 }
@@ -61,7 +60,7 @@ type RefreshOptions struct {
 	RestartService bool
 	ConfigDir      string
 	Assets         fs.FS
-	AssetsDir      string
+	UserDir        string
 	Env            Env
 	Version        string
 }
@@ -129,7 +128,13 @@ func readState(stateFile string) (*State, error) {
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, fmt.Errorf("invalid state file %s: %w", stateFile, err)
 	}
-	if state.Version != 1 || state.Profile == "" || state.OutputDir == "" || state.Links == nil {
+	if state.Version != 2 {
+		if state.Version == 1 {
+			return nil, fmt.Errorf("invalid state file %s: legacy profile state; reinstall with `opencode-kit install`", stateFile)
+		}
+		return nil, fmt.Errorf("invalid state file %s: unsupported version %d", stateFile, state.Version)
+	}
+	if len(state.Modules) == 0 || state.OutputDir == "" || state.Links == nil {
 		return nil, fmt.Errorf("invalid state file %s: missing required fields", stateFile)
 	}
 	return &state, nil
@@ -150,7 +155,7 @@ func writeState(stateFile string, state State) error {
 	return os.Rename(temporary, stateFile)
 }
 
-func WriteResolvedProfile(resolved assets.ResolvedProfile, outDir string) error {
+func WriteResolved(resolved assets.Resolved, outDir string) error {
 	root, err := filepath.Abs(outDir)
 	if err != nil {
 		return err
@@ -284,7 +289,7 @@ func validateInstalledLinks(paths Paths, entries []string, outputDir string) err
 	return nil
 }
 
-func buildPlan(paths Paths, resolved assets.ResolvedProfile, outputDir string, previous *State, force bool) (actions []planAction, conflicts []string, entries []string) {
+func buildPlan(paths Paths, resolved assets.Resolved, outputDir string, previous *State, force bool) (actions []planAction, conflicts []string, entries []string) {
 	entries = assets.TopLevelEntries(resolved)
 	previousLinks := map[string]StateLink{}
 	if previous != nil {
@@ -383,31 +388,30 @@ func describeAction(action planAction, dryRun bool) string {
 	return ""
 }
 
-func InstallProfile(options InstallOptions) (InstallResult, error) {
-	if options.Profile == "" {
-		options.Profile = "default"
-	}
+func Install(options InstallOptions) (InstallResult, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
 		return InstallResult{}, err
 	}
-	assetFS, assetsDir, err := resolveAssetLayer(options.Assets, options.Env, options.AssetsDir)
+	userFS, userDir, err := resolveUserLayer(options.Assets, options.Env, options.UserDir)
 	if err != nil {
 		return InstallResult{}, err
 	}
-	resolved, err := assets.ResolveProfile(assetFS, options.Profile)
+	moduleIDs := append([]string{}, options.Modules...)
+	if len(moduleIDs) == 0 {
+		if len(options.Names) == 0 {
+			return InstallResult{}, fmt.Errorf("no modules or presets selected")
+		}
+		moduleIDs, err = assets.ResolveNames(userFS, options.Names)
+		if err != nil {
+			return InstallResult{}, err
+		}
+	}
+	resolved, err := assets.ResolveModules(userFS, moduleIDs)
 	if err != nil {
 		return InstallResult{}, err
 	}
-	overlays, err := ResolveOverlayPaths(options.Overlays)
-	if err != nil {
-		return InstallResult{}, err
-	}
-	resolved, err = assets.ApplyConfigOverlays(resolved, overlays)
-	if err != nil {
-		return InstallResult{}, err
-	}
-	outputDir := filepath.Join(paths.ProfilesDir, resolved.Profile)
+	outputDir := paths.ManagedDir
 	previous, err := readState(paths.StateFile)
 	if err != nil {
 		return InstallResult{}, err
@@ -436,11 +440,11 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 				}
 			}
 			if !contentMatches {
-				messages = append(messages, fmt.Sprintf("Would update managed tree for profile %q.", resolved.Profile))
+				messages = append(messages, "Would update managed tree for selected modules.")
 			}
 		}
 		if len(messages) == 0 {
-			messages = append(messages, fmt.Sprintf("Profile %q is already installed and up to date.", resolved.Profile))
+			messages = append(messages, "Selected modules are already installed and up to date.")
 		}
 		if options.RestartService {
 			messages = append(messages, "Would run: opencode service restart")
@@ -448,10 +452,10 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 		return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
 	}
 
-	if err := os.MkdirAll(paths.ProfilesDir, 0o755); err != nil {
+	if err := os.MkdirAll(paths.DataDir, 0o755); err != nil {
 		return InstallResult{}, err
 	}
-	staging, err := os.MkdirTemp(paths.ProfilesDir, ".staging-")
+	staging, err := os.MkdirTemp(paths.DataDir, ".staging-")
 	if err != nil {
 		return InstallResult{}, err
 	}
@@ -461,7 +465,7 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 			_ = os.RemoveAll(staging)
 		}
 	}()
-	if err := WriteResolvedProfile(resolved, staging); err != nil {
+	if err := WriteResolved(resolved, staging); err != nil {
 		return InstallResult{}, err
 	}
 	if err := swapOutputDir(staging, outputDir); err != nil {
@@ -522,7 +526,7 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 		}
 	}
 	if allUnchanged && len(warnings) == 0 {
-		messages = append(messages, fmt.Sprintf("Profile %q is already installed and up to date.", resolved.Profile))
+		messages = append(messages, "Selected modules are already installed and up to date.")
 	}
 	messages = append(messages, warnings...)
 
@@ -543,14 +547,13 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 		installedAt = previous.InstalledAt
 	}
 	state := State{
-		Version:        1,
-		Profile:        resolved.Profile,
+		Version:        2,
+		Modules:        resolved.Modules,
 		OutputDir:      outputDir,
 		PackageVersion: options.Version,
 		InstalledAt:    installedAt,
 		UpdatedAt:      now,
-		AssetsDir:      assetsDir,
-		Overlays:       overlays,
+		UserDir:        userDir,
 		Links:          links,
 	}
 	if err := writeState(paths.StateFile, state); err != nil {
@@ -561,11 +564,11 @@ func InstallProfile(options InstallOptions) (InstallResult, error) {
 			return InstallResult{}, err
 		}
 	}
-	messages = append(messages, fmt.Sprintf("Installed profile %q.", resolved.Profile))
+	messages = append(messages, fmt.Sprintf("Installed modules: %s.", strings.Join(resolved.Modules, ", ")))
 	return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
 }
 
-func RefreshProfile(options RefreshOptions) (InstallResult, error) {
+func Refresh(options RefreshOptions) (InstallResult, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
 		return InstallResult{}, err
@@ -575,20 +578,19 @@ func RefreshProfile(options RefreshOptions) (InstallResult, error) {
 		return InstallResult{}, err
 	}
 	if state == nil {
-		return InstallResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install <profile>` first")
+		return InstallResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install` first")
 	}
-	assetsDir := options.AssetsDir
-	if assetsDir == "" {
-		assetsDir = state.AssetsDir
+	userDir := options.UserDir
+	if userDir == "" {
+		userDir = state.UserDir
 	}
-	return InstallProfile(InstallOptions{
-		Profile:        state.Profile,
+	return Install(InstallOptions{
+		Modules:        state.Modules,
 		DryRun:         options.DryRun,
 		RestartService: options.RestartService,
 		ConfigDir:      paths.ConfigDir,
 		Assets:         options.Assets,
-		AssetsDir:      assetsDir,
-		Overlays:       state.Overlays,
+		UserDir:        userDir,
 		Env:            options.Env,
 		Version:        options.Version,
 	})
@@ -603,7 +605,7 @@ type LinkStatus struct {
 
 type StatusResult struct {
 	Installed      bool         `json:"installed"`
-	Profile        string       `json:"profile,omitempty"`
+	Modules        []string     `json:"modules,omitempty"`
 	OutputDir      string       `json:"outputDir,omitempty"`
 	PackageVersion string       `json:"packageVersion,omitempty"`
 	UpdatedAt      string       `json:"updatedAt,omitempty"`
@@ -611,7 +613,7 @@ type StatusResult struct {
 	Issues         []string     `json:"issues"`
 }
 
-func StatusProfile(env Env, configDir string) (StatusResult, error) {
+func Status(env Env, configDir string) (StatusResult, error) {
 	paths, err := ResolvePaths(env, configDir)
 	if err != nil {
 		return StatusResult{}, err
@@ -625,7 +627,7 @@ func StatusProfile(env Env, configDir string) (StatusResult, error) {
 	}
 	result := StatusResult{
 		Installed:      true,
-		Profile:        state.Profile,
+		Modules:        append([]string{}, state.Modules...),
 		OutputDir:      state.OutputDir,
 		PackageVersion: state.PackageVersion,
 		UpdatedAt:      state.UpdatedAt,
@@ -672,7 +674,7 @@ func StatusProfile(env Env, configDir string) (StatusResult, error) {
 	return result, nil
 }
 
-func managedTreeMatches(resolved assets.ResolvedProfile, outputDir string) (bool, string, error) {
+func managedTreeMatches(resolved assets.Resolved, outputDir string) (bool, string, error) {
 	expectedConfig, err := jsonc.Stringify(resolved.Config)
 	if err != nil {
 		return false, "", err
@@ -692,7 +694,7 @@ func managedTreeMatches(resolved assets.ResolvedProfile, outputDir string) (bool
 			return false, fmt.Sprintf("invalid managed opencode.json: %v", err), nil
 		}
 		if !reflect.DeepEqual(actualValue, expectedValue) {
-			return false, "managed opencode.json differs from current profile output", nil
+			return false, "managed opencode.json differs from current modules output", nil
 		}
 	}
 
@@ -737,7 +739,7 @@ func managedTreeMatches(resolved assets.ResolvedProfile, outputDir string) (bool
 			return err
 		}
 		if info.Mode().Perm() != expected.Mode.Perm() {
-			mismatch = fmt.Sprintf("file mode differs from current profile output: %s", display)
+			mismatch = fmt.Sprintf("file mode differs from current modules output: %s", display)
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -745,7 +747,7 @@ func managedTreeMatches(resolved assets.ResolvedProfile, outputDir string) (bool
 			return err
 		}
 		if !bytes.Equal(data, expected.Data) {
-			mismatch = fmt.Sprintf("file differs from current profile output: %s", display)
+			mismatch = fmt.Sprintf("file differs from current modules output: %s", display)
 			return nil
 		}
 		seen[relative] = true
@@ -769,7 +771,7 @@ type DoctorOptions struct {
 	ConfigDir   string
 	Env         Env
 	Assets      fs.FS
-	AssetsDir   string
+	UserDir     string
 	Schema      *schema.LoadedSchema
 	SchemaLabel string
 }
@@ -785,7 +787,7 @@ type DoctorResult struct {
 	Checks []DoctorCheck `json:"checks"`
 }
 
-func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
+func Doctor(options DoctorOptions) (DoctorResult, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
 		return DoctorResult{}, err
@@ -810,39 +812,26 @@ func DoctorProfile(options DoctorOptions) (DoctorResult, error) {
 	} else {
 		add("managed tree", true, state.OutputDir)
 		if options.Assets != nil {
-			assetsDir := options.AssetsDir
-			if assetsDir == "" {
-				assetsDir = state.AssetsDir
+			userDir := options.UserDir
+			if userDir == "" {
+				userDir = state.UserDir
 			}
-			assetFS, _, assetsErr := resolveAssetLayer(options.Assets, options.Env, assetsDir)
-			if assetsErr != nil {
-				add("assets", false, assetsErr.Error())
+			assetFS, _, userErr := resolveUserLayer(options.Assets, options.Env, userDir)
+			if userErr != nil {
+				add("user directory", false, userErr.Error())
 			} else {
-				resolved, resolveErr := assets.ResolveProfile(assetFS, state.Profile)
+				resolved, resolveErr := assets.ResolveModules(assetFS, state.Modules)
 				if resolveErr != nil {
-					add("profile", false, resolveErr.Error())
+					add("modules", false, resolveErr.Error())
 				} else {
-					add("profile", true, state.Profile)
-					compareManaged := true
-					if len(state.Overlays) > 0 {
-						withOverlays, overlayErr := assets.ApplyConfigOverlays(resolved, state.Overlays)
-						if overlayErr != nil {
-							add("overlays", false, overlayErr.Error())
-							compareManaged = false
-						} else {
-							add("overlays", true, fmt.Sprintf("%d overlay(s)", len(state.Overlays)))
-							resolved = withOverlays
-						}
-					}
-					if compareManaged {
-						match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
-						if matchErr != nil {
-							add("managed content", false, matchErr.Error())
-						} else if !match {
-							add("managed content", false, detail)
-						} else {
-							add("managed content", true, state.OutputDir)
-						}
+					add("modules", true, strings.Join(state.Modules, ", "))
+					match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
+					if matchErr != nil {
+						add("managed content", false, matchErr.Error())
+					} else if !match {
+						add("managed content", false, detail)
+					} else {
+						add("managed content", true, state.OutputDir)
 					}
 				}
 			}
@@ -932,18 +921,18 @@ type UninstallOptions struct {
 
 func removeManagedData(paths Paths, dryRun bool) ([]string, error) {
 	var messages []string
-	profilesInfo, err := lstat(paths.ProfilesDir)
+	managedInfo, err := lstat(paths.ManagedDir)
 	if err != nil {
 		return nil, err
 	}
-	if profilesInfo != nil {
+	if managedInfo != nil {
 		if dryRun {
-			messages = append(messages, fmt.Sprintf("Would remove managed profile data: %s", paths.ProfilesDir))
+			messages = append(messages, fmt.Sprintf("Would remove managed module data: %s", paths.ManagedDir))
 		} else {
-			if err := os.RemoveAll(paths.ProfilesDir); err != nil {
+			if err := os.RemoveAll(paths.ManagedDir); err != nil {
 				return nil, err
 			}
-			messages = append(messages, fmt.Sprintf("Removed managed profile data %s", paths.ProfilesDir))
+			messages = append(messages, fmt.Sprintf("Removed managed module data %s", paths.ManagedDir))
 		}
 	}
 	entries, err := os.ReadDir(paths.DataDir)
@@ -954,9 +943,9 @@ func removeManagedData(paths Paths, dryRun bool) ([]string, error) {
 		return nil, err
 	}
 	remaining := len(entries)
-	if dryRun && profilesInfo != nil {
+	if dryRun && managedInfo != nil {
 		for _, entry := range entries {
-			if entry.Name() == filepath.Base(paths.ProfilesDir) {
+			if entry.Name() == filepath.Base(paths.ManagedDir) {
 				remaining--
 				break
 			}
@@ -975,7 +964,7 @@ func removeManagedData(paths Paths, dryRun bool) ([]string, error) {
 	return messages, nil
 }
 
-func UninstallProfile(options UninstallOptions) ([]string, int, error) {
+func Uninstall(options UninstallOptions) ([]string, int, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
 		return nil, 0, err
@@ -1031,7 +1020,7 @@ func UninstallProfile(options UninstallOptions) ([]string, int, error) {
 		if options.Purge {
 			messages = append(messages, "Would remove state file.")
 		} else {
-			messages = append(messages, "Would remove state file and leave managed profile data in place.")
+			messages = append(messages, "Would remove state file and leave managed module data in place.")
 		}
 	} else {
 		if err := os.Remove(paths.StateFile); err != nil && !errors.Is(err, os.ErrNotExist) {

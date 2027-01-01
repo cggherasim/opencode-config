@@ -1,0 +1,14 @@
+{
+  "name": "all",
+  "description": "All built-in modules, including Blood, OpenCode Go model routing, and Playwright MCP.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "blood-skill",
+    "opencode-go-models",
+    "playwright-mcp"
+  ]
+}
