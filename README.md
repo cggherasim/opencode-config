@@ -37,7 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/instal
 Options:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version v0.3.0 --dir ~/.local/bin
+# Install a specific release tag into a custom directory
+curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version v0.7.0 --dir ~/.local/bin
 ```
 
 ### Go
@@ -48,7 +49,8 @@ go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@latest
 
 ### Direct downloads
 
-GitHub Releases contain binaries and packages for:
+[GitHub Releases](https://github.com/cggherasim/opencode-kit/releases) contain
+binaries and packages for:
 
 - Linux: amd64, arm64 (`.tar.gz`, `.deb`, `.rpm`, `.apk`)
 - macOS: amd64, arm64 (`.tar.gz`)
@@ -58,8 +60,9 @@ Every archive is covered by `checksums.txt`, and published release artifacts
 include GitHub build provenance attestations.
 
 Release tags use `vMAJOR.MINOR.PATCH`. Install a specific release with
-`install.sh --version v0.3.0` or
-`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@v0.3.0`.
+`install.sh --version TAG` or
+`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@TAG` (for
+example, `v0.7.0`).
 
 ## Quick start
 
@@ -93,8 +96,12 @@ the CLI prints a manual restart reminder/warning and keeps the install result.
   built-ins by ID.
 - **Deterministic resolution** — JSON/JSONC config fragments deep-merge with
   predictable rules and files overlay in module order.
-- **Preview and validation** — `diff` previews config and file changes and
-  `validate` checks arbitrary config files or rendered trees.
+- **Scaffolding** — `init module` and `init preset` create validated custom
+  content that layers over built-ins.
+- **Preview and validation** — `--dry-run` previews resolved modules,
+  config/file changes, link actions, and restart plans; `diff` previews changes
+  against the active installation; `validate` checks config files or rendered
+  trees.
 - **Self-update** — `update` downloads the matching release, verifies
   `checksums.txt`, and atomically replaces the binary.
 - **Managed installs** — resolved output lives in a managed directory; only
@@ -102,8 +109,11 @@ the CLI prints a manual restart reminder/warning and keeps the install result.
 - **Safe changes** — conflicts stop the install unless `--force` backs up the
   existing path first. Switching selections updates only opencode-kit-owned
   links.
-- **Health checks** — `status`, `doctor`, `doctor --fix`, optional OpenCode JSON
-  schema validation, and skill override drift checks.
+- **Health checks** — `status` (including `--short`), `doctor`, `doctor --fix`,
+  inactive user-content validation, optional OpenCode JSON schema validation,
+  and skill override drift checks.
+- **Shell completions** — generate completions or install them to standard
+  user locations with `completion --install`.
 - **Batteries included, optional** — safety defaults, neutral agents,
   OpenCode-adapted skill overrides, expanded workflow commands, security review
   commands, built-in formatters, curated frontend/AWS/authoring skill packs,
@@ -161,7 +171,7 @@ Presets are flat shortcuts under `presets/<id>.json`:
 ```json
 {
   "name": "blood",
-  "description": "Blood development workspace.",
+  "description": "Workflow workspace with the Blood skill and /blood command.",
   "modules": [
     "safety",
     "agents",
@@ -274,7 +284,7 @@ opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
 opencode-kit status [--json] [--short] [--config-dir DIR]
 opencode-kit refresh [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
-opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--user-dir DIR] [--fix] [--dry-run]
+opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--user-dir DIR] [--fix] [--dry-run] [--restart-service|--no-restart-service]
 opencode-kit diff [preset|module...] [--user-dir DIR] [--config-dir DIR] [--json] [--exit-code]
 opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
@@ -328,7 +338,7 @@ owned symlink is removed.
 
 Without `--force`, an existing file, directory, or foreign symlink at a managed
 destination blocks installation. With `--force`, the existing entry is moved to
-a timestamped sibling path such as `AGENTS.md.bak.20261230T153000Z` before the
+a timestamped sibling path such as `AGENTS.md.bak.20270101T120000Z` before the
 new symlink is created.
 
 `--dry-run` validates the plan without creating or modifying files. It prints
@@ -358,7 +368,8 @@ previews config and file differences against the current installation; add
 
 `opencode-kit doctor --fix` safely re-renders stale managed content and repairs
 missing owned symlinks without overwriting non-owned paths. Use
-`doctor --fix --dry-run` to preview repairs.
+`doctor --fix --dry-run` to preview repairs; `--restart-service` and
+`--no-restart-service` control the post-repair service restart.
 
 `opencode-kit refresh` re-renders and relinks the active modules after upgrading
 the CLI or editing user modules.
@@ -438,6 +449,7 @@ Use `--modules-dir` when running outside the repository root.
 - [CLI reference](docs/cli.md)
 - [Security](docs/security.md)
 - [Contributing](docs/contributing.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Development
 
