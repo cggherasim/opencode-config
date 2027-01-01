@@ -182,3 +182,23 @@ func TestInstallScriptWgetLatestFallback(t *testing.T) {
 		t.Fatalf("installed binary missing: %v", err)
 	}
 }
+
+func TestInstallScriptRejectsInvalidVersion(t *testing.T) {
+	skipUnsupportedInstallerPlatform(t)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "bin")
+	cmd := exec.Command("/bin/sh", filepath.Join(wd, "install.sh"), "--version", "v1.2", "--dir", dest)
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("install.sh accepted invalid version:\n%s", output)
+	}
+	if !strings.Contains(string(output), "invalid release tag") {
+		t.Fatalf("unexpected output:\n%s", output)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("install.sh modified destination for invalid version: %v", err)
+	}
+}

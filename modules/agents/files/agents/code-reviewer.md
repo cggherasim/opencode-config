@@ -21,6 +21,12 @@ permissions:
   - action: shell
     resource: "git show*"
     effect: allow
+  - action: webfetch
+    resource: "*"
+    effect: deny
+  - action: websearch
+    resource: "*"
+    effect: deny
 ---
 
 Review the requested change or current diff without editing files.

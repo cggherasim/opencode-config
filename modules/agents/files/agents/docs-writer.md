@@ -30,6 +30,12 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: webfetch
+    resource: "*"
+    effect: deny
+  - action: websearch
+    resource: "*"
+    effect: deny
 ---
 
 Update documentation to match the repository's actual behavior and conventions.

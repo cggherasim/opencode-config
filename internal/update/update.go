@@ -81,8 +81,18 @@ func normalizeTag(version string) (string, error) {
 	return tag, nil
 }
 
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return fmt.Errorf("stopped after 10 redirects")
+	}
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return fmt.Errorf("refusing redirect from https to %s", req.URL.Scheme)
+	}
+	return nil
+}
+
 func defaultHTTPClient() *http.Client {
-	return &http.Client{Timeout: 30 * time.Second}
+	return &http.Client{Timeout: 30 * time.Second, CheckRedirect: checkRedirect}
 }
 
 func request(ctx context.Context, client *http.Client, rawURL, userAgent string) (*http.Response, error) {

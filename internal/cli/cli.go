@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/cggherasim/opencode-kit/internal/assets"
@@ -208,7 +207,7 @@ const updateHelp = `Usage:
 
 Options:
   --check               Check whether an update is available
-  --version TAG         Install a specific release tag (for example v0.3.0)
+  --version TAG         Install a specific release tag
   --dry-run             Show the planned update without changing the binary
   --restart-service     Restart the OpenCode background service after updating
   --json                Print machine-readable JSON
@@ -1031,13 +1030,4 @@ func Run(args []string, options Options) int {
 		return 1
 	}
 	return 0
-}
-
-func SortedKeys(values map[string]any) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }

@@ -96,9 +96,10 @@ the swap succeeds.
 
 After installation, links must point to the managed tree and the rendered
 `opencode.json` must parse. `status` and `doctor` re-check state, links, targets,
-module resolution, and config parsing. `doctor --fix` reuses the install planner
-to re-render stale content and repair owned/missing links without overwriting
-non-owned paths. `diff` compares the managed tree with a target module/preset
+module resolution, config parsing, and the user content registry; `doctor`
+validates inactive user modules/presets and reports overrides. `doctor --fix`
+reuses the install planner to re-render stale content and repair owned/missing
+links without overwriting non-owned paths. `diff` compares the managed tree with a target module/preset
 selection and `validate` checks arbitrary config files or rendered trees.
 Optional schema validation uses the OpenCode JSON schema and resolves external
 `$ref` schemas such as `models.dev`.

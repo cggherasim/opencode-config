@@ -28,7 +28,7 @@ scoop bucket add cggherasim https://github.com/cggherasim/scoop-bucket
 scoop install opencode-kit
 ```
 
-### Bootstrap script
+### Bootstrap script (Linux and macOS)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh
@@ -37,8 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/instal
 Options:
 
 ```bash
-# Install a specific release tag into a custom directory
-curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version v0.7.0 --dir ~/.local/bin
+# Replace vX.Y.Z with a published release tag
+curl -fsSL https://raw.githubusercontent.com/cggherasim/opencode-kit/main/install.sh | sh -s -- --version vX.Y.Z --dir ~/.local/bin
 ```
 
 ### Go
@@ -57,12 +57,14 @@ binaries and packages for:
 - Windows: amd64, arm64 (`.zip`)
 
 Every archive is covered by `checksums.txt`, and published release artifacts
-include GitHub build provenance attestations.
+include GitHub build provenance attestations. Verify an archive's attestation
+with `gh attestation verify <archive> --repo cggherasim/opencode-kit` when
+independent authenticity verification is required.
 
 Release tags use `vMAJOR.MINOR.PATCH`. Install a specific release with
 `install.sh --version TAG` or
-`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@TAG` (for
-example, `v0.7.0`).
+`go install github.com/cggherasim/opencode-kit/cmd/opencode-kit@TAG`, using a
+tag from [Releases](https://github.com/cggherasim/opencode-kit/releases).
 
 ## Quick start
 

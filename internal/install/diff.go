@@ -63,7 +63,7 @@ func Diff(options DiffOptions) (DiffResult, error) {
 	}
 
 	userDir := options.UserDir
-	if userDir == "" && len(options.Names) == 0 {
+	if userDir == "" {
 		userDir = state.UserDir
 	}
 	assetFS, _, err := resolveUserLayer(options.Assets, options.Env, userDir)

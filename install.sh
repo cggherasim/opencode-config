@@ -16,7 +16,7 @@ Usage:
   install.sh [options]
 
 Options:
-  --version TAG    Install a specific release tag (for example v0.1.0)
+  --version TAG    Install a specific release tag
   --dir DIR        Install directory (default: ~/.local/bin)
   --dry-run        Show planned actions without changing files
   --help, -h       Show this help
@@ -118,6 +118,9 @@ case "$VERSION" in
   v*) ;;
   *) VERSION="v${VERSION}" ;;
 esac
+if ! printf '%s\n' "$VERSION" | awk 'BEGIN { ok = 0 } /^v[0-9]+\.[0-9]+\.[0-9]+$/ { ok = 1 } END { exit !ok }'; then
+  die "invalid release tag: ${VERSION} (expected vMAJOR.MINOR.PATCH)"
+fi
 VERSION_NO_V="${VERSION#v}"
 
 archive="opencode-kit_${VERSION_NO_V}_${os}_${arch}.tar.gz"
@@ -161,10 +164,11 @@ fi
 
 [ "$actual" = "$expected" ] || die "checksum verification failed for ${archive}"
 
-mkdir -p "${tmp_dir}/extract"
-tar -xzf "${tmp_dir}/${archive}" -C "${tmp_dir}/extract"
-binary_path="$(find "${tmp_dir}/extract" -type f -name opencode-kit | head -n 1)"
-[ -n "$binary_path" ] || die "opencode-kit binary not found in archive"
+binary_path="${tmp_dir}/opencode-kit"
+if ! tar -xOzf "${tmp_dir}/${archive}" opencode-kit >"$binary_path"; then
+  die "opencode-kit binary not found in archive"
+fi
+[ -s "$binary_path" ] || die "opencode-kit binary not found in archive"
 
 mkdir -p "$DEST_DIR"
 install -m 0755 "$binary_path" "${DEST_DIR}/opencode-kit"
