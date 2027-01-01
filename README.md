@@ -271,8 +271,9 @@ destination blocks installation. With `--force`, the existing entry is moved to
 a timestamped sibling path such as `AGENTS.md.bak.20261230T153000Z` before the
 new symlink is created.
 
-`--dry-run` validates the plan and prints planned actions without creating or
-modifying any files.
+`--dry-run` validates the plan without creating or modifying files. It prints
+the resolved module list, config/file previews for existing managed trees, link
+actions, and the planned service restart.
 
 ## Health checks
 

@@ -18,7 +18,8 @@ modules.
 Options:
 
 - `--force` — back up and replace conflicting paths.
-- `--dry-run` — print planned actions without writing files.
+- `--dry-run` — print resolved modules, managed-tree config/file previews, link
+  actions, and restart plan without writing files.
 - `--restart-service` — force `opencode service restart` after success.
 - `--no-restart-service` — do not restart the OpenCode background service.
 - `--config-dir DIR` — override the OpenCode config directory.
