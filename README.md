@@ -220,7 +220,7 @@ opencode-kit init preset <id> --modules ID,ID... [--description TEXT] [--user-di
 opencode-kit modules [--json] [--user-dir DIR]
 opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
-opencode-kit status [--json] [--config-dir DIR]
+opencode-kit status [--json] [--short] [--config-dir DIR]
 opencode-kit refresh [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
 opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--user-dir DIR] [--fix] [--dry-run]
 opencode-kit diff [preset|module...] [--user-dir DIR] [--config-dir DIR] [--json] [--exit-code]
@@ -285,10 +285,12 @@ actions, and the planned service restart.
 
 ## Health checks
 
-`opencode-kit status` reports the installed modules, managed tree, link
-statuses, and any issues. `opencode-kit doctor` validates state, the selected
-modules, managed output contents, symlinks, config JSON, user module/preset
-registries, broken preset references, and reported user overrides. Add schema
+`opencode-kit status` reports the installed modules, managed tree, custom user
+directory, user overrides, matching presets, link statuses, and issues.
+`--short` prints a single-line `installed: ...` or `not installed` summary for
+scripts. `opencode-kit doctor` validates state, the selected modules, managed
+output contents, symlinks, config JSON, user module/preset registries, broken
+preset references, and reported user overrides. Add schema
 validation with:
 
 ```bash
