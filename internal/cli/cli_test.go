@@ -34,9 +34,14 @@ func tempEnv(t *testing.T) (string, install.Env) {
 	env["XDG_CONFIG_HOME"] = filepath.Join(root, "config")
 	env["XDG_DATA_HOME"] = filepath.Join(root, "data")
 	env["XDG_STATE_HOME"] = filepath.Join(root, "state")
+	emptyBin := filepath.Join(root, "empty-bin")
 	if err := os.MkdirAll(env["HOME"], 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(emptyBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env["PATH"] = emptyBin
 	return root, env
 }
 
@@ -370,6 +375,9 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 	}
 	if code, _, _ := runCLI(t, []string{"build"}, env, assets); code == 0 {
 		t.Fatal("build without modules/presets should fail")
+	}
+	if code, _, stderr := runCLI(t, []string{"install", "starter", "--restart-service", "--no-restart-service"}, env, assets); code == 0 || !strings.Contains(stderr, "not both") {
+		t.Fatalf("conflicting restart flags were not rejected: %d %q", code, stderr)
 	}
 	if code, _, _ := runCLI(t, []string{"diff", "missing"}, env, assets); code == 0 {
 		t.Fatal("diff with unknown name should fail")

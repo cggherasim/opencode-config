@@ -28,7 +28,8 @@ var completionCommands = []completionCommandSpec{
 	{name: "install", description: "Resolve and install modules or presets", flags: []completionFlagSpec{
 		{name: "--force", description: "Back up and replace conflicting paths"},
 		{name: "--dry-run", description: "Show planned actions without changing files"},
-		{name: "--restart-service", description: "Run opencode service restart after installing"},
+		{name: "--restart-service", description: "Force restart the OpenCode background service"},
+		{name: "--no-restart-service", description: "Do not restart the OpenCode background service"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
@@ -50,7 +51,8 @@ var completionCommands = []completionCommandSpec{
 	}},
 	{name: "refresh", description: "Re-render and relink the active modules", flags: []completionFlagSpec{
 		{name: "--dry-run", description: "Show planned actions without changing files"},
-		{name: "--restart-service", description: "Run opencode service restart after refreshing"},
+		{name: "--restart-service", description: "Force restart the OpenCode background service"},
+		{name: "--no-restart-service", description: "Do not restart the OpenCode background service"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 		{name: "--user-dir", description: "Override the recorded user content directory", value: true},
 	}},
@@ -62,6 +64,8 @@ var completionCommands = []completionCommandSpec{
 		{name: "--user-dir", description: "Override the recorded user content directory", value: true},
 		{name: "--fix", description: "Repair safe issues found by doctor"},
 		{name: "--dry-run", description: "Show repair actions without changing files"},
+		{name: "--restart-service", description: "Force restart the OpenCode background service"},
+		{name: "--no-restart-service", description: "Do not restart the OpenCode background service"},
 	}},
 	{name: "diff", description: "Preview config and file differences", flags: []completionFlagSpec{
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
@@ -89,6 +93,7 @@ var completionCommands = []completionCommandSpec{
 		{name: "--check", description: "Check whether an update is available"},
 		{name: "--version", description: "Install a specific release tag", value: true},
 		{name: "--dry-run", description: "Show the planned update without changing the binary"},
+		{name: "--restart-service", description: "Restart the OpenCode background service after updating"},
 		{name: "--json", description: "Print machine-readable JSON"},
 	}},
 	{name: "completion", description: "Generate shell completion scripts", flags: nil},

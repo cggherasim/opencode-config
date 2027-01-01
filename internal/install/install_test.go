@@ -42,9 +42,14 @@ func setup(t *testing.T) (string, Env, Paths) {
 	env["XDG_CONFIG_HOME"] = filepath.Join(root, "config")
 	env["XDG_DATA_HOME"] = filepath.Join(root, "data")
 	env["XDG_STATE_HOME"] = filepath.Join(root, "state")
+	emptyBin := filepath.Join(root, "empty-bin")
 	if err := os.MkdirAll(env["HOME"], 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(emptyBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env["PATH"] = emptyBin
 	paths, err := ResolvePaths(env, "")
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +74,7 @@ func fakeOpencode(t *testing.T, root string, env Env, exitCode int) (Env, string
 	}
 	logPath := filepath.Join(root, "opencode.log")
 	script := filepath.Join(bin, "opencode")
-	content := "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$FAKE_OPENCODE_LOG\"\nexit " + string(rune('0'+exitCode)) + "\n"
+	content := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FAKE_OPENCODE_LOG\"\nexit " + string(rune('0'+exitCode)) + "\n"
 	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -851,5 +856,104 @@ func TestInstallRecoversLegacyState(t *testing.T) {
 	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || !doctor.OK {
 		t.Fatalf("doctor failed after legacy migration: %#v %v", doctor.Checks, err)
+	}
+}
+
+func fakeOpencodeService(t *testing.T, root string, env Env, statusExit int, statusOutput string, restartExit int) (Env, string) {
+	t.Helper()
+	bin := filepath.Join(root, "service-bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(root, "opencode-service.log")
+	script := filepath.Join(bin, "opencode")
+	content := "#!/bin/sh\n" +
+		"printf '%s\\n' \"$*\" >> \"$FAKE_OPENCODE_LOG\"\n" +
+		"if [ \"$1\" = \"service\" ] && [ \"$2\" = \"status\" ]; then\n" +
+		"  printf '%s\\n' \"" + statusOutput + "\"\n" +
+		"  exit " + string(rune('0'+statusExit)) + "\n" +
+		"fi\n" +
+		"exit " + string(rune('0'+restartExit)) + "\n"
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeEnv := copyEnv()
+	for key, value := range env {
+		fakeEnv[key] = value
+	}
+	fakeEnv["PATH"] = bin + string(os.PathListSeparator) + env["PATH"]
+	fakeEnv["FAKE_OPENCODE_LOG"] = logPath
+	return fakeEnv, logPath
+}
+
+func TestAutoRestartService(t *testing.T) {
+	root, env, _ := setup(t)
+	runningEnv, logPath := fakeOpencodeService(t, root, env, 0, "http://127.0.0.1:4096", 0)
+	result, err := Install(optionsFor(t, runningEnv, "starter"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(result.Messages, "\n"), "Restarted OpenCode") {
+		t.Fatalf("missing auto restart message: %v", result.Messages)
+	}
+	logData, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logText := string(logData)
+	if !strings.Contains(logText, "service status") || !strings.Contains(logText, "service restart") {
+		t.Fatalf("unexpected service log: %q", logText)
+	}
+
+	// Dry-run reports the planned restart without calling restart.
+	dryLog := filepath.Join(root, "dry-run.log")
+	dryEnv := copyEnv()
+	for key, value := range runningEnv {
+		dryEnv[key] = value
+	}
+	dryEnv["FAKE_OPENCODE_LOG"] = dryLog
+	dryOps := optionsFor(t, dryEnv, "starter")
+	dryOps.DryRun = true
+	dry, err := Install(dryOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(dry.Messages, "\n"), "Would run: opencode service restart") {
+		t.Fatalf("missing dry-run restart message: %v", dry.Messages)
+	}
+	dryData, _ := os.ReadFile(dryLog)
+	if strings.Contains(string(dryData), "service restart") {
+		t.Fatalf("dry-run called service restart: %q", dryData)
+	}
+}
+
+func TestAutoRestartSkipsStoppedServiceAndOptOut(t *testing.T) {
+	root, env, _ := setup(t)
+	stoppedEnv, logPath := fakeOpencodeService(t, root, env, 1, "", 0)
+	result, err := Install(optionsFor(t, stoppedEnv, "starter"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(result.Messages, "\n"), "not running") {
+		t.Fatalf("missing stopped-service reminder: %v", result.Messages)
+	}
+	logData, _ := os.ReadFile(logPath)
+	if strings.Contains(string(logData), "service restart") {
+		t.Fatalf("stopped service should not be restarted: %q", logData)
+	}
+
+	optOutRoot, optOutEnv, _ := setup(t)
+	runningEnv, optOutLog := fakeOpencodeService(t, optOutRoot, optOutEnv, 0, "http://127.0.0.1:4096", 0)
+	options := optionsFor(t, runningEnv, "starter")
+	options.NoRestartService = true
+	result, err = Install(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(result.Messages, "\n"), "Restarted OpenCode") {
+		t.Fatalf("opt-out restarted service: %v", result.Messages)
+	}
+	if data, err := os.ReadFile(optOutLog); err == nil && len(data) > 0 {
+		t.Fatalf("opt-out invoked opencode: %q", data)
 	}
 }

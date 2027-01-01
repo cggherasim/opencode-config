@@ -9,14 +9,16 @@ import (
 )
 
 type RepairOptions struct {
-	ConfigDir   string
-	Env         Env
-	Assets      fs.FS
-	UserDir     string
-	Schema      *schema.LoadedSchema
-	SchemaLabel string
-	DryRun      bool
-	Version     string
+	ConfigDir        string
+	Env              Env
+	Assets           fs.FS
+	UserDir          string
+	Schema           *schema.LoadedSchema
+	SchemaLabel      string
+	DryRun           bool
+	RestartService   bool
+	NoRestartService bool
+	Version          string
 }
 
 type RepairResult struct {
@@ -59,12 +61,14 @@ func Repair(options RepairOptions) (RepairResult, error) {
 		return RepairResult{DryRun: options.DryRun, Doctor: initial}, nil
 	}
 	refresh, err := Refresh(RefreshOptions{
-		DryRun:    options.DryRun,
-		ConfigDir: options.ConfigDir,
-		Assets:    options.Assets,
-		UserDir:   options.UserDir,
-		Env:       options.Env,
-		Version:   options.Version,
+		DryRun:           options.DryRun,
+		RestartService:   options.RestartService,
+		NoRestartService: options.NoRestartService,
+		ConfigDir:        options.ConfigDir,
+		Assets:           options.Assets,
+		UserDir:          options.UserDir,
+		Env:              options.Env,
+		Version:          options.Version,
 	})
 	if err != nil {
 		return RepairResult{}, fmt.Errorf("repair failed: %w", err)
