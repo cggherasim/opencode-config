@@ -1,13 +1,18 @@
 {
   "name": "all",
   "order": 90,
-  "description": "All built-in modules, including Blood, OpenCode Go model routing, and Playwright MCP.",
+  "description": "All built-in modules, including skill packs, formatters, MCP servers, OpenCode Go routing, and Blood.",
   "modules": [
     "safety",
     "agents",
     "skill-overrides",
     "security-commands",
     "workflow-commands",
+    "formatters",
+    "frontend-skills",
+    "aws-skills",
+    "authoring-skills",
+    "context7-mcp",
     "blood-skill",
     "opencode-go-models",
     "playwright-mcp"

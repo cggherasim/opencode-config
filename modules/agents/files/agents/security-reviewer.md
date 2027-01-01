@@ -16,6 +16,9 @@ permissions:
     resource: "git diff*"
     effect: allow
   - action: shell
+    resource: "git log*"
+    effect: allow
+  - action: shell
     resource: "git show*"
     effect: allow
 ---

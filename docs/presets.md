@@ -19,6 +19,7 @@ presets/<id>.json
     "skill-overrides",
     "security-commands",
     "workflow-commands",
+    "formatters",
     "blood-skill"
   ]
 }
@@ -26,9 +27,9 @@ presets/<id>.json
 
 `name` must match the file name. Optional `order` is a non-negative integer used
 to sort presets for listings and the interactive selector; built-ins use
-`starter` 10, `workflow` 20, `blood` 30, `opencode-go` 40, `playwright` 50, and
-`all` 90. Presets without `order` sort after ordered presets by name. Presets
-have no `extends`, config fragments, or file overlays; all behavior lives in
+`starter` 10, `workflow` 20, `blood` 30, `opencode-go` 40, `playwright` 50,
+`frontend` 60, `aws` 70, `authoring` 80, and `all` 90. Presets without `order`
+sort after ordered presets by name. Presets have no `extends`, config fragments, or file overlays; all behavior lives in
 modules. Preset modules must be listed explicitly in order.
 
 ## Built-in presets
@@ -36,11 +37,14 @@ modules. Preset modules must be listed explicitly in order.
 | Preset | Modules |
 | --- | --- |
 | `starter` | `safety`, `agents`, `skill-overrides` |
-| `workflow` | `safety`, `agents`, `skill-overrides`, `security-commands`, `workflow-commands` |
+| `workflow` | `safety`, `agents`, `skill-overrides`, `security-commands`, `workflow-commands`, `formatters` |
 | `blood` | `workflow` modules + `blood-skill` |
 | `opencode-go` | `workflow` modules + `opencode-go-models` |
 | `playwright` | `workflow` modules + `playwright-mcp` |
-| `all` | every built-in module, including Blood, OpenCode Go models, and Playwright MCP |
+| `frontend` | `workflow` modules + `playwright-mcp` + `frontend-skills` |
+| `aws` | `workflow` modules + `aws-skills` |
+| `authoring` | `workflow` modules + `authoring-skills` |
+| `all` | every built-in module, including skill packs, formatters, MCP servers, Blood, OpenCode Go models, and Playwright MCP |
 
 `all` is validated by tests to include every built-in module.
 
@@ -74,6 +78,7 @@ agents
 skill-overrides
 security-commands
 workflow-commands
+formatters
 blood-skill
 opencode-go-models
 playwright-mcp
@@ -87,6 +92,10 @@ opencode-kit install workflow
 opencode-kit install blood
 opencode-kit install opencode-go
 opencode-kit install playwright
+opencode-kit install frontend
+opencode-kit install aws
+opencode-kit install authoring
+opencode-kit install workflow context7-mcp
 opencode-kit install blood opencode-go playwright
 opencode-kit install all
 ```

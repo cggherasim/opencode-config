@@ -1,12 +1,13 @@
 {
   "name": "workflow",
   "order": 20,
-  "description": "Starter workspace plus security review and workflow commands.",
+  "description": "Starter workspace plus security review, workflow commands, and built-in formatters.",
   "modules": [
     "safety",
     "agents",
     "skill-overrides",
     "security-commands",
-    "workflow-commands"
+    "workflow-commands",
+    "formatters"
   ]
 }

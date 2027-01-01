@@ -105,8 +105,10 @@ the CLI prints a manual restart reminder/warning and keeps the install result.
 - **Health checks** — `status`, `doctor`, `doctor --fix`, optional OpenCode JSON
   schema validation, and skill override drift checks.
 - **Batteries included, optional** — safety defaults, neutral agents,
-  OpenCode-adapted skill overrides, workflow commands, security review commands,
-  OpenCode Go model routing, Playwright MCP, and a Blood language skill module.
+  OpenCode-adapted skill overrides, expanded workflow commands, security review
+  commands, built-in formatters, curated frontend/AWS/authoring skill packs,
+  Context7 MCP, OpenCode Go model routing, Playwright MCP, and a Blood language
+  skill module.
 
 ## Modules
 
@@ -123,11 +125,16 @@ Built-in modules:
 
 | Module | What it adds |
 | --- | --- |
-| `safety` | Safe permissions, `AGENTS.md`, watcher/snapshot/compaction settings, and safe defaults. |
-| `agents` | Neutral agent definitions and reviewer instructions without provider-specific models. |
+| `safety` | Safe permissions, `AGENTS.md`, expanded watcher ignores, compaction settings, todo tracking, and safe defaults. |
+| `agents` | Neutral primary and subagent definitions, including `docs-writer` and read-only reviewers, without provider-specific models. |
 | `skill-overrides` | OpenCode-adapted skill overrides with provenance and drift metadata. |
 | `security-commands` | `/security-review` and `/threat-model` commands. |
-| `workflow-commands` | `/commit`, `/pr`, and `/simplify` commands. |
+| `workflow-commands` | `/commit`, `/pr`, `/simplify`, `/review`, `/docs`, `/explain`, `/verify`, and `/debug` commands. |
+| `formatters` | Enables OpenCode built-in formatters for supported languages after edits. |
+| `frontend-skills` | Frontend design, accessibility, UI review, browser testing, React performance, and animation skills. |
+| `aws-skills` | AWS auth, CDK, IAM, networking, serverless, S3 security, and Well-Architected review skills. |
+| `authoring-skills` | Skills for creating agent skills, building MCP servers, discovering skills, and tightening prose. |
+| `context7-mcp` | Remote Context7 MCP server for current library documentation and code examples. |
 | `opencode-go-models` | OpenCode Go model routing. |
 | `playwright-mcp` | Local Playwright MCP server configuration. |
 | `blood-skill` | Upstream Blood skill snapshot and `/blood` command. |
@@ -161,6 +168,7 @@ Presets are flat shortcuts under `presets/<id>.json`:
     "skill-overrides",
     "security-commands",
     "workflow-commands",
+    "formatters",
     "blood-skill"
   ]
 }
@@ -171,10 +179,13 @@ Built-in presets:
 | Preset | Modules |
 | --- | --- |
 | `starter` | `safety`, `agents`, `skill-overrides` |
-| `workflow` | `starter` + `security-commands`, `workflow-commands` |
+| `workflow` | `starter` + `security-commands`, `workflow-commands`, `formatters` |
 | `blood` | `workflow` + `blood-skill` |
 | `opencode-go` | `workflow` + `opencode-go-models` |
 | `playwright` | `workflow` + `playwright-mcp` |
+| `frontend` | `workflow` + `playwright-mcp`, `frontend-skills` |
+| `aws` | `workflow` + `aws-skills` |
+| `authoring` | `workflow` + `authoring-skills` |
 | `all` | every built-in module |
 
 Presets are shortcuts only: they have no config, files, or inheritance. Custom
@@ -228,6 +239,18 @@ opencode-kit install opencode-go
 
 # Playwright MCP workspace
 opencode-kit install playwright
+
+# Frontend workspace with Playwright MCP and frontend skills
+opencode-kit install frontend
+
+# AWS workspace with curated AWS skills
+opencode-kit install aws
+
+# Skill and MCP authoring workspace
+opencode-kit install authoring
+
+# Add Context7 documentation lookup to a workflow workspace
+opencode-kit install workflow context7-mcp
 
 # Blood + OpenCode Go + Playwright
 opencode-kit install blood opencode-go playwright
@@ -389,6 +412,11 @@ inferred from the `#!` shebang so embedded assets preserve script permissions.
 The Blood skill lives in `modules/blood-skill/files/skills/blood/` and is a
 snapshot of the upstream [anomalyco/blood](https://github.com/anomalyco/blood)
 skill with provenance in `modules/blood-skill/README.md`.
+
+Additional curated skill packs ship in `frontend-skills`, `aws-skills`, and
+`authoring-skills`. Each pack keeps its source commits and license notes in its
+module README, and third-party notices live in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Maintainers can check for upstream skill drift from the repository checkout:
 

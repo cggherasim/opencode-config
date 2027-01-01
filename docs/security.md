@@ -12,8 +12,10 @@ configuration.
   command is expanded.
 - `plugins/` entries can execute code.
 - `skills/` entries contain instructions and helper scripts.
+- remote MCP modules such as `context7-mcp` connect to external services.
 
-Review community modules and third-party skill overrides before enabling them.
+Review community modules, third-party skill packs, and remote MCP servers before
+enabling them.
 Do not install modules or presets from untrusted sources.
 
 ## Managed writes

@@ -204,7 +204,7 @@ func TestReinstallAndModuleSwitching(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantModules := []string{"safety", "agents", "skill-overrides", "security-commands", "workflow-commands", "opencode-go-models", "playwright-mcp"}
+	wantModules := []string{"safety", "agents", "skill-overrides", "security-commands", "workflow-commands", "formatters", "opencode-go-models", "playwright-mcp"}
 	if !reflect.DeepEqual(status.Modules, wantModules) {
 		t.Fatalf("status modules = %v, want %v", status.Modules, wantModules)
 	}
@@ -229,7 +229,7 @@ func TestPresetExpansionDeduplicatesInOrder(t *testing.T) {
 	state := readStateForTest(t, paths)
 	want := []string{
 		"safety", "agents", "skill-overrides", "security-commands", "workflow-commands",
-		"blood-skill", "opencode-go-models", "playwright-mcp",
+		"formatters", "blood-skill", "opencode-go-models", "playwright-mcp",
 	}
 	if !reflect.DeepEqual(state.Modules, want) {
 		t.Fatalf("modules = %v, want %v", state.Modules, want)

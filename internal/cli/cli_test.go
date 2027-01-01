@@ -94,7 +94,7 @@ func TestHelpVersionModulesPresetsAndBuild(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &modules); err != nil {
 		t.Fatal(err)
 	}
-	if len(modules) != 8 || modules[0]["name"] != "agents" || modules[1]["name"] != "blood-skill" {
+	if len(modules) != 13 || modules[0]["name"] != "agents" || modules[1]["name"] != "authoring-skills" {
 		t.Fatalf("unexpected modules: %#v", modules)
 	}
 	code, out, _ = runCLI(t, []string{"presets", "--json"}, env, assets)
@@ -105,7 +105,7 @@ func TestHelpVersionModulesPresetsAndBuild(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &presets); err != nil {
 		t.Fatal(err)
 	}
-	if len(presets) != 6 || presets[0]["name"] != "starter" || presets[1]["name"] != "workflow" || presets[5]["name"] != "all" {
+	if len(presets) != 9 || presets[0]["name"] != "starter" || presets[1]["name"] != "workflow" || presets[5]["name"] != "frontend" || presets[8]["name"] != "all" {
 		t.Fatalf("unexpected presets: %#v", presets)
 	}
 
@@ -223,7 +223,7 @@ func TestInteractiveInstall(t *testing.T) {
 	}
 	want := []string{
 		"safety", "agents", "skill-overrides", "security-commands", "workflow-commands",
-		"blood-skill", "opencode-go-models", "playwright-mcp",
+		"formatters", "blood-skill", "opencode-go-models", "playwright-mcp",
 	}
 	if !reflect.DeepEqual(status.Modules, want) {
 		t.Fatalf("modules = %v, want %v", status.Modules, want)

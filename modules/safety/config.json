@@ -140,16 +140,6 @@
       "effect": "allow"
     },
     {
-      "action": "list",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "lsp",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
       "action": "skill",
       "resource": "*",
       "effect": "allow"
@@ -165,17 +155,22 @@
       "effect": "allow"
     },
     {
+      "action": "execute",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "opencode_api",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
       "action": "subagent",
       "resource": "*",
       "effect": "deny"
     },
     {
       "action": "external_directory",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "doom_loop",
       "resource": "*",
       "effect": "ask"
     },
@@ -413,15 +408,31 @@
       "**/cdk.out/**",
       "**/.cache/**",
       "**/.next/**",
-      "**/.turbo/**"
+      "**/.turbo/**",
+      "**/.venv/**",
+      "**/venv/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.mypy_cache/**",
+      "**/.ruff_cache/**",
+      "**/target/**",
+      "**/vendor/**",
+      "**/.gradle/**",
+      "**/.terraform/**",
+      "**/.idea/**",
+      "**/.vscode/**"
     ]
   },
   "compaction": {
     "auto": true,
-    "buffer": 12000,
-    "background": true
+    "buffer": "15%",
+    "background": true,
+    "keep": {
+      "tokens": 16000
+    }
   },
   "experimental": {
-    "subagent_depth": 1
+    "subagent_depth": 1,
+    "todo": true
   }
 }

@@ -56,6 +56,17 @@ go run ./cmd/opencode-kit drift --record
 
 Do not edit `snapshotFiles` in the manifest by hand.
 
+## Updating curated skill packs
+
+`frontend-skills`, `aws-skills`, and `authoring-skills` contain snapshots from
+upstream repositories listed in each module's `README.md`. When refreshing one:
+
+1. Update the copied skill directories under `modules/<pack>/files/skills/`.
+2. Update the source commits, snapshot date, and license notes in the module
+   README.
+3. Update `THIRD_PARTY_NOTICES.md` if a license or attribution changes.
+4. Run `go test ./...`.
+
 ## Releases
 
 Releases are built and published by GoReleaser from `v*` tags.

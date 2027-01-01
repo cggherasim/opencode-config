@@ -1,0 +1,15 @@
+{
+  "name": "frontend",
+  "order": 60,
+  "description": "Frontend workspace with Playwright MCP and curated frontend skills.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "formatters",
+    "playwright-mcp",
+    "frontend-skills"
+  ]
+}

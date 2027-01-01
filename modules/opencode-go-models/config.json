@@ -25,6 +25,9 @@
     "security-reviewer": {
       "model": "opencode-go/deepseek-v4.1-flash#high"
     },
+    "docs-writer": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
     "title": {
       "model": "opencode-go/deepseek-v4.1-flash#low"
     },
