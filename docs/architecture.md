@@ -69,9 +69,8 @@ $XDG_STATE_HOME/opencode-kit/state.json
 
 State version 2 records the ordered module list, managed output directory,
 package version, timestamps, optional custom `userDir`, and every symlink owned
-by `opencode-kit`. `install` can recover legacy version 1 profile state by
-adopting/removing links recorded in its `links` map and writing state version 2;
-other commands report a reinstall instruction.
+by `opencode-kit`. Older state versions are rejected with an unsupported version
+error.
 
 Supported root entries present in the resolved tree are symlinked into the
 OpenCode config directory (`$XDG_CONFIG_HOME/opencode` by default). Unsupported

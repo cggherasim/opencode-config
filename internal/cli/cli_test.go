@@ -105,7 +105,7 @@ func TestHelpVersionModulesPresetsAndBuild(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &presets); err != nil {
 		t.Fatal(err)
 	}
-	if len(presets) != 6 || presets[0]["name"] != "all" || presets[1]["name"] != "blood" {
+	if len(presets) != 6 || presets[0]["name"] != "starter" || presets[1]["name"] != "workflow" || presets[5]["name"] != "all" {
 		t.Fatalf("unexpected presets: %#v", presets)
 	}
 

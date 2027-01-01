@@ -80,8 +80,8 @@ opencode-kit doctor
 `install`, `refresh`, and `doctor --fix` automatically restart OpenCode's
 shared background service when it is already running and `opencode` is on
 `PATH`. Use `--no-restart-service` to disable this or `--restart-service` to
-force a restart. When the service is not running, the CLI prints a manual
-restart reminder instead of failing.
+force a restart. When the service is not running, or an automatic restart fails,
+the CLI prints a manual restart reminder/warning and keeps the install result.
 
 ## What you get
 
@@ -232,7 +232,7 @@ opencode-kit update [--check] [--version TAG] [--dry-run] [--restart-service] [-
 4. Renders the complete tree into the managed directory using an atomic swap.
 5. Links supported root entries into the OpenCode config directory.
 6. Validates links and writes installation state.
-7. Optionally runs `opencode service restart`.
+7. Restarts the OpenCode background service automatically when it is running.
 
 Re-running `install` without `--user-dir` uses the default user content root.
 The installed module list is stored explicitly in state; presets are not stored

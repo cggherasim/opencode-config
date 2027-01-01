@@ -66,7 +66,7 @@ func TestListModulesAndPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectedPresets := []string{"all", "blood", "opencode-go", "playwright", "starter", "workflow"}
+	expectedPresets := []string{"starter", "workflow", "blood", "opencode-go", "playwright", "all"}
 	if !reflect.DeepEqual(presetNames(presets), expectedPresets) {
 		t.Fatalf("presets = %v", presetNames(presets))
 	}
@@ -309,6 +309,10 @@ func TestInvalidModulesAndPresets(t *testing.T) {
 	writeFile(t, presetRoot, "presets/badname.json", `{"name":"other","modules":["shared"]}`)
 	if _, err := LoadPresetManifest(os.DirFS(presetRoot), "badname"); err == nil || !strings.Contains(err.Error(), "match") {
 		t.Fatalf("expected preset name mismatch error, got %v", err)
+	}
+	writeFile(t, presetRoot, "presets/badorder.json", `{"name":"badorder","order":"first","modules":["shared"]}`)
+	if _, err := LoadPresetManifest(os.DirFS(presetRoot), "badorder"); err == nil || !strings.Contains(err.Error(), "integer") {
+		t.Fatalf("expected invalid order error, got %v", err)
 	}
 }
 

@@ -1,5 +1,6 @@
 {
   "name": "all",
+  "order": 90,
   "description": "All built-in modules, including Blood, OpenCode Go model routing, and Playwright MCP.",
   "modules": [
     "safety",

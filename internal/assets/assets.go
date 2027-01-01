@@ -2,12 +2,14 @@ package assets
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cggherasim/opencode-kit/internal/jsonc"
@@ -43,6 +45,7 @@ type PresetManifest struct {
 	Name        string
 	Description string
 	Modules     []string
+	Order       int
 }
 
 type ModuleSummary struct {
@@ -54,6 +57,7 @@ type PresetSummary struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	Modules     []string `json:"modules"`
+	Order       int      `json:"order,omitempty"`
 }
 
 type ResolvedFile struct {
@@ -120,6 +124,22 @@ func optionalString(raw map[string]any, key string) (string, bool, error) {
 		return "", false, fmt.Errorf("%s must be a string", key)
 	}
 	return text, true, nil
+}
+
+func optionalInt(raw map[string]any, key string) (int, bool, error) {
+	value, exists := raw[key]
+	if !exists {
+		return 0, false, nil
+	}
+	number, ok := value.(json.Number)
+	if !ok {
+		return 0, false, fmt.Errorf("%s must be an integer", key)
+	}
+	parsed, err := strconv.Atoi(number.String())
+	if err != nil || parsed < 0 {
+		return 0, false, fmt.Errorf("%s must be a non-negative integer", key)
+	}
+	return parsed, true, nil
 }
 
 func LoadModuleManifest(fsys fs.FS, moduleID string) (ModuleManifest, error) {
@@ -198,7 +218,7 @@ func LoadPresetManifest(fsys fs.FS, presetID string) (PresetManifest, error) {
 	if err != nil {
 		return PresetManifest{}, err
 	}
-	if err := validateKnownKeys(raw, []string{"name", "description", "modules"}, fmt.Sprintf("preset %q", presetID)); err != nil {
+	if err := validateKnownKeys(raw, []string{"name", "description", "modules", "order"}, fmt.Sprintf("preset %q", presetID)); err != nil {
 		return PresetManifest{}, err
 	}
 	manifest := PresetManifest{Name: presetID}
@@ -214,6 +234,11 @@ func LoadPresetManifest(fsys fs.FS, presetID string) (PresetManifest, error) {
 		return PresetManifest{}, fmt.Errorf("preset %q description must be a string", presetID)
 	} else if exists {
 		manifest.Description = description
+	}
+	if order, exists, err := optionalInt(raw, "order"); err != nil {
+		return PresetManifest{}, fmt.Errorf("preset %q: %w", presetID, err)
+	} else if exists {
+		manifest.Order = order
 	}
 	modulesRaw, exists := raw["modules"]
 	if !exists {
@@ -266,8 +291,22 @@ func ListPresets(fsys fs.FS) ([]PresetSummary, error) {
 			Name:        manifest.Name,
 			Description: manifest.Description,
 			Modules:     modules,
+			Order:       manifest.Order,
 		})
 	}
+	sort.SliceStable(summaries, func(i, j int) bool {
+		left, right := summaries[i].Order, summaries[j].Order
+		if left == 0 {
+			left = 1000
+		}
+		if right == 0 {
+			right = 1000
+		}
+		if left != right {
+			return left < right
+		}
+		return summaries[i].Name < summaries[j].Name
+	})
 	return summaries, nil
 }
 

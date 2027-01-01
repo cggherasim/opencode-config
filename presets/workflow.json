@@ -1,5 +1,6 @@
 {
   "name": "workflow",
+  "order": 20,
   "description": "Starter workspace plus security review and workflow commands.",
   "modules": [
     "safety",
