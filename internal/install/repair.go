@@ -33,7 +33,8 @@ func doctorNeedsRepair(result DoctorResult) bool {
 		if check.OK {
 			continue
 		}
-		if check.Name == "config schema" || strings.HasPrefix(check.Name, "config schema (") {
+		if check.Name == "config schema" || strings.HasPrefix(check.Name, "config schema (") ||
+			check.Name == "content registry" || check.Name == "user overrides" {
 			continue
 		}
 		return true

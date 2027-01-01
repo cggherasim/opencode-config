@@ -278,7 +278,8 @@ modifying any files.
 
 `opencode-kit status` reports the installed modules, managed tree, link
 statuses, and any issues. `opencode-kit doctor` validates state, the selected
-modules, managed output contents, symlinks, and config JSON. Add schema
+modules, managed output contents, symlinks, config JSON, user module/preset
+registries, broken preset references, and reported user overrides. Add schema
 validation with:
 
 ```bash

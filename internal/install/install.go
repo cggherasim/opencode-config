@@ -847,6 +847,80 @@ type DoctorResult struct {
 	Checks []DoctorCheck `json:"checks"`
 }
 
+func doctorUserContent(options DoctorOptions, state *State, paths Paths, add func(string, bool, string)) {
+	if options.Assets == nil {
+		return
+	}
+	userDirOption := options.UserDir
+	if userDirOption == "" && state != nil {
+		userDirOption = state.UserDir
+	}
+	assetFS, _, err := resolveUserLayer(options.Assets, options.Env, userDirOption)
+	if err != nil {
+		add("user directory", false, err.Error())
+		return
+	}
+	modules, moduleErr := assets.ListModules(assetFS)
+	var registryErrors []string
+	if moduleErr != nil {
+		registryErrors = append(registryErrors, moduleErr.Error())
+	}
+	presets, presetErr := assets.ListPresets(assetFS)
+	if presetErr != nil {
+		registryErrors = append(registryErrors, presetErr.Error())
+	}
+	if len(registryErrors) == 0 {
+		moduleSet := make(map[string]bool, len(modules))
+		for _, module := range modules {
+			moduleSet[module.Name] = true
+		}
+		for _, preset := range presets {
+			if moduleSet[preset.Name] {
+				registryErrors = append(registryErrors, fmt.Sprintf("preset %q conflicts with module name", preset.Name))
+			}
+			for _, moduleID := range preset.Modules {
+				if !moduleSet[moduleID] {
+					registryErrors = append(registryErrors, fmt.Sprintf("preset %q references unknown module %q", preset.Name, moduleID))
+				}
+			}
+		}
+		if len(registryErrors) == 0 {
+			add("content registry", true, fmt.Sprintf("%d module(s), %d preset(s)", len(modules), len(presets)))
+		}
+	}
+	if len(registryErrors) > 0 {
+		add("content registry", false, strings.Join(registryErrors, "; "))
+	}
+
+	root := paths.UserDir
+	if userDirOption != "" {
+		if abs, err := filepath.Abs(userDirOption); err == nil {
+			root = abs
+		}
+	}
+	baseModules, baseModulesErr := assets.ListModules(options.Assets)
+	basePresets, basePresetsErr := assets.ListPresets(options.Assets)
+	if baseModulesErr != nil || basePresetsErr != nil {
+		return
+	}
+	var overrides []string
+	for _, module := range baseModules {
+		if _, err := os.Stat(filepath.Join(root, "modules", module.Name)); err == nil {
+			overrides = append(overrides, "module:"+module.Name)
+		}
+	}
+	for _, preset := range basePresets {
+		if _, err := os.Stat(filepath.Join(root, "presets", preset.Name+".json")); err == nil {
+			overrides = append(overrides, "preset:"+preset.Name)
+		}
+	}
+	if len(overrides) > 0 {
+		add("user overrides", true, strings.Join(overrides, ", "))
+	} else {
+		add("user overrides", true, "none")
+	}
+}
+
 func Doctor(options DoctorOptions) (DoctorResult, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
@@ -856,16 +930,24 @@ func Doctor(options DoctorOptions) (DoctorResult, error) {
 	add := func(name string, ok bool, detail string) {
 		checks = append(checks, DoctorCheck{Name: name, OK: ok, Detail: detail})
 	}
-	state, err := readState(paths.StateFile)
-	if err != nil {
-		add("state file", false, err.Error())
-		return DoctorResult{OK: false, Checks: checks}, nil
-	}
-	if state == nil {
+	state, stateErr := readState(paths.StateFile)
+	if stateErr != nil {
+		add("state file", false, stateErr.Error())
+	} else if state == nil {
 		add("state file", false, "not installed")
-		return DoctorResult{OK: false, Checks: checks}, nil
+	} else {
+		add("state file", true, paths.StateFile)
 	}
-	add("state file", true, paths.StateFile)
+	doctorUserContent(options, state, paths, add)
+	if stateErr != nil || state == nil {
+		ok := true
+		for _, check := range checks {
+			if !check.OK {
+				ok = false
+			}
+		}
+		return DoctorResult{OK: ok, Checks: checks}, nil
+	}
 
 	if info, err := os.Stat(state.OutputDir); err != nil || !info.IsDir() {
 		add("managed tree", false, state.OutputDir)

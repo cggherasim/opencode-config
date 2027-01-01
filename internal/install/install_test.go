@@ -911,3 +911,69 @@ func TestAutoRestartSkipsStoppedServiceAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out invoked opencode: %q", data)
 	}
 }
+
+func TestDoctorValidatesUserContent(t *testing.T) {
+	root, env, _ := setup(t)
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
+		t.Fatal(err)
+	}
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("expected healthy doctor: %#v %v", doctor.Checks, err)
+	}
+	userRoot := filepath.Join(root, "config", "opencode-kit")
+
+	writeInstallTestFile(t, userRoot, "modules/bad/module.json", `{"name":"wrong"}`)
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || doctor.OK {
+		t.Fatalf("expected invalid user module failure: %#v %v", doctor.Checks, err)
+	}
+	if !hasFailedCheck(doctor.Checks, "content registry") {
+		t.Fatalf("missing content registry failure: %#v", doctor.Checks)
+	}
+	if err := os.RemoveAll(filepath.Join(userRoot, "modules", "bad")); err != nil {
+		t.Fatal(err)
+	}
+
+	writeInstallTestFile(t, userRoot, "presets/broken.json", `{"name":"broken","modules":["missing-module"]}`)
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || doctor.OK {
+		t.Fatalf("expected broken preset failure: %#v %v", doctor.Checks, err)
+	}
+	if !hasFailedCheck(doctor.Checks, "content registry") {
+		t.Fatalf("missing broken preset failure: %#v", doctor.Checks)
+	}
+	if err := os.Remove(filepath.Join(userRoot, "presets", "broken.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	writeInstallTestFile(t, userRoot, "modules/safety/module.json", `{"name":"safety","description":"custom safety override"}`)
+	writeInstallTestFile(t, userRoot, "presets/starter.json", `{"name":"starter","modules":["safety"]}`)
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range doctor.Checks {
+		if check.Name == "content registry" && !check.OK {
+			t.Fatalf("unexpected content registry failure: %#v", doctor.Checks)
+		}
+	}
+	foundOverrides := false
+	for _, check := range doctor.Checks {
+		if check.Name == "user overrides" && strings.Contains(check.Detail, "module:safety") && strings.Contains(check.Detail, "preset:starter") {
+			foundOverrides = true
+		}
+	}
+	if !foundOverrides {
+		t.Fatalf("missing override detail: %#v", doctor.Checks)
+	}
+}
+
+func hasFailedCheck(checks []DoctorCheck, name string) bool {
+	for _, check := range checks {
+		if check.Name == name && !check.OK {
+			return true
+		}
+	}
+	return false
+}
