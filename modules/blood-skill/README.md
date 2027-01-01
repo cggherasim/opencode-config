@@ -15,6 +15,18 @@ skill directory:
 
 The module manifest and `/blood` command are local OpenCode integration files.
 
+## Using the integration
+
+Install the `blood` preset:
+
+```bash
+opencode-kit install blood
+```
+
+Then use `/blood` in OpenCode or reference `.blood` files, `package.blood`, or
+Blood diagnostics in a prompt. See [`docs/blood.md`](../../docs/blood.md) for the
+full quickstart and toolchain setup.
+
 ## Refreshing the snapshot
 
 1. Pick an upstream `anomalyco/blood` commit and update the commit above.
