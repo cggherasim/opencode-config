@@ -1,5 +1,6 @@
 {
   "name": "blood",
+  "order": 30,
   "description": "Blood development workspace with the Blood skill, security commands, and workflow commands.",
   "modules": [
     "safety",

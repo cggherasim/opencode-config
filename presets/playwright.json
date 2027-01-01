@@ -1,5 +1,6 @@
 {
   "name": "playwright",
+  "order": 50,
   "description": "Workflow workspace with Playwright MCP browser automation.",
   "modules": [
     "safety",

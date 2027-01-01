@@ -35,11 +35,13 @@ Behavior:
 - The managed tree is rendered into a staging directory and swapped into place.
 - State version 2 records the resolved module list and optional custom user
   directory.
-- Running `install` over legacy version 1 profile state replaces owned links safely
-  and writes state version 2; other commands report a reinstall instruction.
+- State version 2 is required; older state versions fail with an unsupported
+  version error.
 - By default the OpenCode background service is restarted only when `opencode`
   is on `PATH` and `opencode service status` reports it running. Otherwise a
-  manual restart reminder is printed.
+  manual restart reminder is printed. An automatic restart failure prints a
+  warning instead of failing the install; explicit `--restart-service` still
+  reports restart failure as an error.
 
 ## `modules`
 
@@ -90,7 +92,7 @@ Options:
 - `--no-restart-service` — do not restart the service after a repair.
 
 `doctor --fix` auto-restarts a running OpenCode background service after
-repairing; `--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the
+repairing, warning instead of failing if the automatic restart fails; `--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the
 final `doctor` result. Exits non-zero when checks fail, a repair conflicts, or
 the final checks remain unhealthy.
 

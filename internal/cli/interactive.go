@@ -44,7 +44,7 @@ func promptInstallNames(stdin io.Reader, stdout io.Writer, fsys fs.FS) ([]string
 		fmt.Fprintf(stdout, "  %d. %s - %s [%s]\n", index+1, preset.Name, preset.Description, strings.Join(preset.Modules, ", "))
 	}
 	fmt.Fprintln(stdout, "  0. custom modules only")
-	fmt.Fprint(stdout, "Selection [1]: ")
+	fmt.Fprint(stdout, "Selection [starter]: ")
 
 	reader := bufio.NewReader(stdin)
 	line, err := promptLine(reader)

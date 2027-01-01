@@ -538,7 +538,7 @@ func TestMalformedStateRejected(t *testing.T) {
 	}{
 		{name: "invalid JSON", content: "{ invalid", want: "invalid state file", installErr: true},
 		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields", installErr: true},
-		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "legacy profile state"},
+		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "unsupported version 1", installErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, env, paths := setup(t)
@@ -798,67 +798,21 @@ func TestInstallRejectsEmptySelection(t *testing.T) {
 	}
 }
 
-func TestInstallRecoversLegacyState(t *testing.T) {
-	_, env, paths := setup(t)
-	oldOutput := filepath.Join(paths.DataDir, "profiles", "maintainer")
-	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	entries := []string{"AGENTS.md", "agents", "opencode.json", "skills"}
-	links := map[string]StateLink{}
-	for _, entry := range entries {
-		source := filepath.Join(oldOutput, entry)
-		target := filepath.Join(paths.ConfigDir, entry)
-		if err := os.Symlink(source, target); err != nil {
-			t.Fatal(err)
-		}
-		links[entry] = StateLink{Source: source, Target: target, UpdatedAt: "2026-12-31T00:00:00Z"}
-	}
-	legacy := map[string]any{
-		"version":        1,
-		"profile":        "maintainer",
-		"outputDir":      oldOutput,
-		"packageVersion": "0.3.0",
-		"installedAt":    "2026-12-31T00:00:00Z",
-		"updatedAt":      "2026-12-31T00:00:00Z",
-		"links":          links,
-	}
-	data, err := json.Marshal(legacy)
+func TestAutoRestartFailureWarns(t *testing.T) {
+	root, env, _ := setup(t)
+	runningEnv, logPath := fakeOpencodeService(t, root, env, 0, "http://127.0.0.1:4096", 1)
+	result, err := Install(optionsFor(t, runningEnv, "starter"))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("auto restart failure should warn, not fail install: %v", err)
 	}
-	if err := os.MkdirAll(paths.StateDir, 0o755); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(strings.Join(result.Messages, "\n"), "Warning: could not restart OpenCode's background service") {
+		t.Fatalf("missing auto restart warning: %v", result.Messages)
 	}
-	if err := os.WriteFile(paths.StateFile, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Status(env, ""); err == nil || !strings.Contains(err.Error(), "legacy profile state") {
-		t.Fatalf("expected status legacy error, got %v", err)
-	}
-
-	if _, err := Install(optionsFor(t, env, "all")); err != nil {
-		t.Fatalf("install should recover legacy state: %v", err)
-	}
-	state := readStateForTest(t, paths)
-	if state.Version != 2 || len(state.Modules) != 8 {
-		t.Fatalf("unexpected migrated state: %#v", state)
-	}
-	for _, entry := range entries {
-		link, err := os.Readlink(filepath.Join(paths.ConfigDir, entry))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if link != filepath.Join(paths.ManagedDir, entry) {
-			t.Fatalf("%s -> %s, want managed path", entry, link)
-		}
-	}
-	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
-	if err != nil || !doctor.OK {
-		t.Fatalf("doctor failed after legacy migration: %#v %v", doctor.Checks, err)
+	logData, _ := os.ReadFile(logPath)
+	if !strings.Contains(string(logData), "service restart") {
+		t.Fatalf("auto restart was not attempted: %q", logData)
 	}
 }
-
 func fakeOpencodeService(t *testing.T, root string, env Env, statusExit int, statusOutput string, restartExit int) (Env, string) {
 	t.Helper()
 	bin := filepath.Join(root, "service-bin")

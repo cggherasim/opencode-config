@@ -1,5 +1,6 @@
 {
   "name": "starter",
+  "order": 10,
   "description": "Safe baseline: permissions, neutral agents, and OpenCode-adapted skill overrides.",
   "modules": [
     "safety",

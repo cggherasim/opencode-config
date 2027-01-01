@@ -1,5 +1,6 @@
 {
   "name": "opencode-go",
+  "order": 40,
   "description": "Workflow workspace with OpenCode Go model routing.",
   "modules": [
     "safety",

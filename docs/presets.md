@@ -11,6 +11,7 @@ presets/<id>.json
 ```json
 {
   "name": "blood",
+  "order": 30,
   "description": "Blood development workspace with the Blood skill, security commands, and workflow commands.",
   "modules": [
     "safety",
@@ -23,9 +24,12 @@ presets/<id>.json
 }
 ```
 
-`name` must match the file name. Presets have no `extends`, config fragments, or
-file overlays; all behavior lives in modules. Preset modules must be listed
-explicitly in order.
+`name` must match the file name. Optional `order` is a non-negative integer used
+to sort presets for listings and the interactive selector; built-ins use
+`starter` 10, `workflow` 20, `blood` 30, `opencode-go` 40, `playwright` 50, and
+`all` 90. Presets without `order` sort after ordered presets by name. Presets
+have no `extends`, config fragments, or file overlays; all behavior lives in
+modules. Preset modules must be listed explicitly in order.
 
 ## Built-in presets
 
@@ -44,7 +48,8 @@ explicitly in order.
 
 Custom presets live under `$XDG_CONFIG_HOME/opencode-kit/presets/` (or under the
 root passed with `--user-dir`). User presets override built-in presets with the
-same ID.
+same ID. The interactive selector lists presets in `order`/name order and a
+blank selection defaults to `starter`.
 
 ## Selection and resolution
 
