@@ -1,0 +1,14 @@
+{
+  "name": "aws",
+  "order": 70,
+  "description": "Workflow workspace with curated AWS skills.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "formatters",
+    "aws-skills"
+  ]
+}

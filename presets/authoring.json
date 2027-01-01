@@ -1,0 +1,14 @@
+{
+  "name": "authoring",
+  "order": 80,
+  "description": "Workflow workspace with skills for authoring skills, MCP servers, and prose.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "formatters",
+    "authoring-skills"
+  ]
+}

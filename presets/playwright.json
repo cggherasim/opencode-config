@@ -8,6 +8,7 @@
     "skill-overrides",
     "security-commands",
     "workflow-commands",
+    "formatters",
     "playwright-mcp"
   ]
 }

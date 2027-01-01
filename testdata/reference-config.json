@@ -7,398 +7,393 @@
   "permissions": [
     {
       "action": "*",
-      "resource": "*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "*"
     },
     {
       "action": "read",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "read",
-      "resource": "*.env",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.env"
     },
     {
       "action": "read",
-      "resource": "*.env.*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.env.*"
     },
     {
       "action": "read",
-      "resource": "*.pem",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.pem"
     },
     {
       "action": "read",
-      "resource": "*.key",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.key"
     },
     {
       "action": "read",
-      "resource": "*.p12",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.p12"
     },
     {
       "action": "read",
-      "resource": "*.pfx",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.pfx"
     },
     {
       "action": "read",
-      "resource": "*/.aws/credentials",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*/.aws/credentials"
     },
     {
       "action": "read",
-      "resource": "*/.ssh/id_*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*/.ssh/id_*"
     },
     {
       "action": "read",
-      "resource": "*.env.example",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.example"
     },
     {
       "action": "read",
-      "resource": "*.env.sample",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.sample"
     },
     {
       "action": "read",
-      "resource": "*.env.template",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.template"
     },
     {
       "action": "edit",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "edit",
-      "resource": "*.env",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.env"
     },
     {
       "action": "edit",
-      "resource": "*.env.*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.env.*"
     },
     {
       "action": "edit",
-      "resource": "*.pem",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.pem"
     },
     {
       "action": "edit",
-      "resource": "*.key",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.key"
     },
     {
       "action": "edit",
-      "resource": "*.p12",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.p12"
     },
     {
       "action": "edit",
-      "resource": "*.pfx",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*.pfx"
     },
     {
       "action": "edit",
-      "resource": "*/.aws/credentials",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*/.aws/credentials"
     },
     {
       "action": "edit",
-      "resource": "*/.ssh/id_*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*/.ssh/id_*"
     },
     {
       "action": "edit",
-      "resource": "*.env.example",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.example"
     },
     {
       "action": "edit",
-      "resource": "*.env.sample",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.sample"
     },
     {
       "action": "edit",
-      "resource": "*.env.template",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*.env.template"
     },
     {
       "action": "glob",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "grep",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "list",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "lsp",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "skill",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "question",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "todowrite",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
+    },
+    {
+      "action": "execute",
+      "effect": "allow",
+      "resource": "*"
+    },
+    {
+      "action": "opencode_api",
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "subagent",
-      "resource": "*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "*"
     },
     {
       "action": "external_directory",
-      "resource": "*",
-      "effect": "allow"
-    },
-    {
-      "action": "doom_loop",
-      "resource": "*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "*"
     },
     {
       "action": "webfetch",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "websearch",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "shell",
-      "resource": "*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "*"
     },
     {
       "action": "shell",
-      "resource": "git push*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "git push*"
     },
     {
       "action": "shell",
-      "resource": "aws*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "aws*"
     },
     {
       "action": "shell",
-      "resource": "aws * list-*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "aws * list-*"
     },
     {
       "action": "shell",
-      "resource": "aws * describe-*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "aws * describe-*"
     },
     {
       "action": "shell",
-      "resource": "aws sts get-caller-identity*",
-      "effect": "allow"
+      "effect": "allow",
+      "resource": "aws sts get-caller-identity*"
     },
     {
       "action": "shell",
-      "resource": "cdk deploy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "cdk deploy*"
     },
     {
       "action": "shell",
-      "resource": "cdk bootstrap*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "cdk bootstrap*"
     },
     {
       "action": "shell",
-      "resource": "npx cdk deploy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "npx cdk deploy*"
     },
     {
       "action": "shell",
-      "resource": "npx cdk bootstrap*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "npx cdk bootstrap*"
     },
     {
       "action": "shell",
-      "resource": "pnpm exec cdk deploy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "pnpm exec cdk deploy*"
     },
     {
       "action": "shell",
-      "resource": "pnpm exec cdk bootstrap*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "pnpm exec cdk bootstrap*"
     },
     {
       "action": "shell",
-      "resource": "bunx cdk deploy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "bunx cdk deploy*"
     },
     {
       "action": "shell",
-      "resource": "bunx cdk bootstrap*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "bunx cdk bootstrap*"
     },
     {
       "action": "shell",
-      "resource": "terraform apply*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "terraform apply*"
     },
     {
       "action": "shell",
-      "resource": "terraform destroy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "terraform destroy*"
     },
     {
       "action": "shell",
-      "resource": "tofu apply*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "tofu apply*"
     },
     {
       "action": "shell",
-      "resource": "tofu destroy*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "tofu destroy*"
     },
     {
       "action": "shell",
-      "resource": "npm publish*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "npm publish*"
     },
     {
       "action": "shell",
-      "resource": "pnpm publish*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "pnpm publish*"
     },
     {
       "action": "shell",
-      "resource": "yarn publish*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "yarn publish*"
     },
     {
       "action": "shell",
-      "resource": "bun publish*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "bun publish*"
     },
     {
       "action": "shell",
-      "resource": "gh pr merge*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "gh pr merge*"
     },
     {
       "action": "shell",
-      "resource": "gh release create*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "gh release create*"
     },
     {
       "action": "shell",
-      "resource": "sudo*",
-      "effect": "ask"
+      "effect": "ask",
+      "resource": "sudo*"
     },
     {
       "action": "shell",
-      "resource": "rm -rf*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "rm -rf*"
     },
     {
       "action": "shell",
-      "resource": "rm -fr*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "rm -fr*"
     },
     {
       "action": "shell",
-      "resource": "git reset --hard*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git reset --hard*"
     },
     {
       "action": "shell",
-      "resource": "git clean -f*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git clean -f*"
     },
     {
       "action": "shell",
-      "resource": "git checkout -- *",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git checkout -- *"
     },
     {
       "action": "shell",
-      "resource": "git restore *",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git restore *"
     },
     {
       "action": "shell",
-      "resource": "git push --force*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git push --force*"
     },
     {
       "action": "shell",
-      "resource": "git push -f*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git push -f*"
     },
     {
       "action": "shell",
-      "resource": "git push * --force*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git push * --force*"
     },
     {
       "action": "shell",
-      "resource": "git push * -f*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git push * -f*"
     },
     {
       "action": "shell",
-      "resource": "git branch -D*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "git branch -D*"
     },
     {
       "action": "shell",
-      "resource": "cdk destroy*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "cdk destroy*"
     },
     {
       "action": "shell",
-      "resource": "npx cdk destroy*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "npx cdk destroy*"
     },
     {
       "action": "shell",
-      "resource": "pnpm exec cdk destroy*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "pnpm exec cdk destroy*"
     },
     {
       "action": "shell",
-      "resource": "bunx cdk destroy*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "bunx cdk destroy*"
     },
     {
       "action": "shell",
-      "resource": "aws s3 rm*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "aws s3 rm*"
     },
     {
       "action": "shell",
-      "resource": "aws cloudformation delete-stack*",
-      "effect": "deny"
+      "effect": "deny",
+      "resource": "aws cloudformation delete-stack*"
     }
   ],
   "agents": {
@@ -410,33 +405,38 @@
       "permissions": [
         {
           "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
+          "effect": "deny",
+          "resource": "*"
         },
         {
           "action": "subagent",
-          "resource": "explore",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "explore"
         },
         {
           "action": "subagent",
-          "resource": "scout",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "scout"
         },
         {
           "action": "subagent",
-          "resource": "implementer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "implementer"
         },
         {
           "action": "subagent",
-          "resource": "code-reviewer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "code-reviewer"
         },
         {
           "action": "subagent",
-          "resource": "security-reviewer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "security-reviewer"
+        },
+        {
+          "action": "subagent",
+          "effect": "allow",
+          "resource": "docs-writer"
         }
       ]
     },
@@ -448,33 +448,38 @@
       "permissions": [
         {
           "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
+          "effect": "deny",
+          "resource": "*"
         },
         {
           "action": "subagent",
-          "resource": "explore",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "explore"
         },
         {
           "action": "subagent",
-          "resource": "scout",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "scout"
         },
         {
           "action": "subagent",
-          "resource": "implementer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "implementer"
         },
         {
           "action": "subagent",
-          "resource": "code-reviewer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "code-reviewer"
         },
         {
           "action": "subagent",
-          "resource": "security-reviewer",
-          "effect": "allow"
+          "effect": "allow",
+          "resource": "security-reviewer"
+        },
+        {
+          "action": "subagent",
+          "effect": "allow",
+          "resource": "docs-writer"
         }
       ]
     },
@@ -570,143 +575,26 @@
           "resource": "*",
           "effect": "deny"
         }
-      ]
+      ],
+      "description": "Fast read-only scout for locating files, symbols, and targeted code evidence.",
+      "system": "You are a fast, read-only scout. Locate the requested files, symbols, call sites, and configuration values with targeted searches. Return concise findings with paths and line references, note missing evidence, and do not modify files or run project commands."
     },
     "general": {
       "disabled": true
     },
     "code-reviewer": {
-      "model": "opencode-go/deepseek-v4.1-flash#high",
-      "system": "Review only; do not modify files or execute project code. Inspect the supplied diff and relevant surrounding code. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Prioritize concrete correctness bugs, regressions, missing test coverage, and material performance issues. Avoid stylistic nitpicks and speculative findings. For each finding, provide severity, file and line references, the failure scenario, and a concise suggested fix. Distinguish verified findings from uncertainties. If no actionable issues are found, say so and mention any verification limitations.",
-      "description": "Reviews changes for correctness, regressions, missing tests, and maintainability without editing files.",
-      "mode": "subagent",
-      "steps": 24,
-      "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git status",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git status *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git log",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git log *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show *",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        }
-      ]
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     },
     "security-reviewer": {
-      "model": "opencode-go/deepseek-v4.1-flash#high",
-      "system": "Review only; do not modify files, execute project code, or run exploit attempts. Use git only for inspection; do not use output-file options, external diff commands, or commands that change repository state. Focus on authentication and authorization boundaries, OAuth handling, input validation, injection, secret exposure, sensitive logging, upload validation, IAM permissions, S3 access, and infrastructure configuration. Trace relevant data flows and distinguish exploitable issues from hardening suggestions. For each finding, provide severity, file and line references, prerequisites, impact, and a minimal remediation. Never request or reveal live secret values. State verification limitations.",
-      "description": "Reviews authentication, authorization, data exposure, and AWS/CDK security without editing files.",
-      "mode": "subagent",
-      "steps": 24,
-      "permissions": [
-        {
-          "action": "edit",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "*",
-          "effect": "deny"
-        },
-        {
-          "action": "shell",
-          "resource": "git status",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git status *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git diff *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git log",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git log *",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show",
-          "effect": "allow"
-        },
-        {
-          "action": "shell",
-          "resource": "git show *",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
-          "resource": "*",
-          "effect": "deny"
-        }
-      ]
+      "model": "opencode-go/deepseek-v4.1-flash#high"
     },
     "title": {
       "model": "opencode-go/deepseek-v4.1-flash#low"
     },
     "compaction": {
+      "model": "opencode-go/deepseek-v4.1-flash#high"
+    },
+    "docs-writer": {
       "model": "opencode-go/deepseek-v4.1-flash#high"
     }
   },
@@ -723,7 +611,19 @@
       "**/cdk.out/**",
       "**/.cache/**",
       "**/.next/**",
-      "**/.turbo/**"
+      "**/.turbo/**",
+      "**/.venv/**",
+      "**/venv/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.mypy_cache/**",
+      "**/.ruff_cache/**",
+      "**/target/**",
+      "**/vendor/**",
+      "**/.gradle/**",
+      "**/.terraform/**",
+      "**/.idea/**",
+      "**/.vscode/**"
     ]
   },
   "mcp": {
@@ -741,10 +641,15 @@
   },
   "compaction": {
     "auto": true,
-    "buffer": 12000,
-    "background": true
+    "buffer": "15%",
+    "background": true,
+    "keep": {
+      "tokens": 16000
+    }
   },
   "experimental": {
-    "subagent_depth": 1
-  }
+    "subagent_depth": 1,
+    "todo": true
+  },
+  "formatter": true
 }

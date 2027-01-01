@@ -1,4 +1,4 @@
 {
   "name": "workflow-commands",
-  "description": "Slash commands for common git and code cleanup workflows."
+  "description": "Slash commands for review, documentation, validation, debugging, git, and code cleanup workflows."
 }

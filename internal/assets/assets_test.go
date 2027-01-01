@@ -47,7 +47,12 @@ func TestListModulesAndPresets(t *testing.T) {
 	}
 	expectedModules := []string{
 		"agents",
+		"authoring-skills",
+		"aws-skills",
 		"blood-skill",
+		"context7-mcp",
+		"formatters",
+		"frontend-skills",
 		"opencode-go-models",
 		"playwright-mcp",
 		"safety",
@@ -66,7 +71,7 @@ func TestListModulesAndPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectedPresets := []string{"starter", "workflow", "blood", "opencode-go", "playwright", "all"}
+	expectedPresets := []string{"starter", "workflow", "blood", "opencode-go", "playwright", "frontend", "aws", "authoring", "all"}
 	if !reflect.DeepEqual(presetNames(presets), expectedPresets) {
 		t.Fatalf("presets = %v", presetNames(presets))
 	}
@@ -120,8 +125,12 @@ func TestStarterPreset(t *testing.T) {
 	for _, path := range []string{
 		"AGENTS.md",
 		"agents/code-reviewer.md",
+		"agents/docs-writer.md",
 		"agents/security-reviewer.md",
 		"skills/brainstorming/SKILL.md",
+		"skills/receiving-code-review/SKILL.md",
+		"skills/verification-before-completion/SKILL.md",
+		"skills/writing-skills/SKILL.md",
 	} {
 		if _, ok := resolved.Files[path]; !ok {
 			t.Fatalf("missing resolved file: %s", path)
@@ -178,8 +187,13 @@ func TestOpenCodeGoPlaywrightAndReferenceConfig(t *testing.T) {
 	}
 	for _, path := range []string{
 		"commands/commit.md",
+		"commands/debug.md",
+		"commands/docs.md",
+		"commands/explain.md",
+		"commands/review.md",
 		"commands/security-review.md",
 		"commands/threat-model.md",
+		"commands/verify.md",
 	} {
 		if _, ok := resolved.Files[path]; !ok {
 			t.Fatalf("missing command file: %s", path)
@@ -197,7 +211,7 @@ func TestBloodPresetAndCombinedPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectedBlood := []string{"safety", "agents", "skill-overrides", "security-commands", "workflow-commands", "blood-skill"}
+	expectedBlood := []string{"safety", "agents", "skill-overrides", "security-commands", "workflow-commands", "formatters", "blood-skill"}
 	if !reflect.DeepEqual(bloodIDs, expectedBlood) {
 		t.Fatalf("blood modules = %v", bloodIDs)
 	}
@@ -217,13 +231,154 @@ func TestBloodPresetAndCombinedPresets(t *testing.T) {
 	}
 	expectedCombined := []string{
 		"safety", "agents", "skill-overrides", "security-commands", "workflow-commands",
-		"blood-skill", "opencode-go-models", "playwright-mcp",
+		"formatters", "blood-skill", "opencode-go-models", "playwright-mcp",
 	}
 	if !reflect.DeepEqual(combined, expectedCombined) {
 		t.Fatalf("combined modules = %v", combined)
 	}
 	if _, err := ResolveModules(testAssets(t), combined); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkflowContentAndAgentConsolidation(t *testing.T) {
+	ids, err := ResolveNames(testAssets(t), []string{"workflow"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveModules(testAssets(t), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Config["formatter"] != true {
+		t.Fatalf("workflow should enable formatters: %#v", resolved.Config["formatter"])
+	}
+	agents, ok := resolved.Config["agents"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing agents config: %#v", resolved.Config["agents"])
+	}
+	scout, _ := agents["scout"].(map[string]any)
+	if scout == nil || scout["description"] == "" || scout["system"] == "" {
+		t.Fatalf("scout must define description and system prompt: %#v", scout)
+	}
+	if _, exists := agents["code-reviewer"]; exists {
+		t.Fatal("code-reviewer should be defined by its Markdown agent file only")
+	}
+	if _, exists := agents["security-reviewer"]; exists {
+		t.Fatal("security-reviewer should be defined by its Markdown agent file only")
+	}
+	for _, path := range []string{
+		"AGENTS.md",
+		"agents/docs-writer.md",
+		"commands/review.md",
+		"commands/docs.md",
+		"commands/explain.md",
+		"commands/verify.md",
+		"commands/debug.md",
+	} {
+		if _, ok := resolved.Files[path]; !ok {
+			t.Fatalf("workflow missing %s", path)
+		}
+	}
+	experimental, _ := resolved.Config["experimental"].(map[string]any)
+	if experimental["todo"] != true {
+		t.Fatalf("safety should enable experimental.todo: %#v", experimental)
+	}
+	watcher, _ := resolved.Config["watcher"].(map[string]any)
+	ignore, _ := watcher["ignore"].([]any)
+	foundRust := false
+	for _, item := range ignore {
+		if item == "**/target/**" {
+			foundRust = true
+		}
+	}
+	if !foundRust {
+		t.Fatalf("watcher ignores missing target pattern: %#v", ignore)
+	}
+}
+
+func TestCuratedSkillPresets(t *testing.T) {
+	cases := []struct {
+		preset   string
+		module   string
+		files    []string
+		checkMCP string
+	}{
+		{
+			preset: "frontend",
+			module: "frontend-skills",
+			files: []string{
+				"skills/frontend-design/SKILL.md",
+				"skills/accessibility/SKILL.md",
+				"skills/web-design-guidelines/SKILL.md",
+				"skills/webapp-testing/SKILL.md",
+				"skills/vercel-react-best-practices/SKILL.md",
+				"skills/improve-animations/SKILL.md",
+			},
+			checkMCP: "playwright",
+		},
+		{
+			preset: "aws",
+			module: "aws-skills",
+			files: []string{
+				"skills/aws-auth/SKILL.md",
+				"skills/aws-cdk/SKILL.md",
+				"skills/aws-iam/SKILL.md",
+				"skills/aws-networking/SKILL.md",
+				"skills/aws-serverless/SKILL.md",
+				"skills/aws-well-architected-review/SKILL.md",
+				"skills/securing-s3-buckets/SKILL.md",
+			},
+		},
+		{
+			preset: "authoring",
+			module: "authoring-skills",
+			files: []string{
+				"skills/skill-creator/SKILL.md",
+				"skills/mcp-builder/SKILL.md",
+				"skills/find-skills/SKILL.md",
+				"skills/stop-slop/SKILL.md",
+			},
+		},
+	}
+	for _, tc := range cases {
+		ids, err := ResolveNames(testAssets(t), []string{tc.preset})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !containsString(ids, tc.module) {
+			t.Fatalf("%s preset missing module %s: %v", tc.preset, tc.module, ids)
+		}
+		resolved, err := ResolveModules(testAssets(t), ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range tc.files {
+			if _, ok := resolved.Files[path]; !ok {
+				t.Fatalf("%s preset missing %s", tc.preset, path)
+			}
+		}
+		if tc.checkMCP != "" {
+			mcp, _ := resolved.Config["mcp"].(map[string]any)
+			servers, _ := mcp["servers"].(map[string]any)
+			if _, ok := servers[tc.checkMCP]; !ok {
+				t.Fatalf("%s preset missing MCP server %s: %#v", tc.preset, tc.checkMCP, servers)
+			}
+		}
+	}
+
+	ids, err := ResolveNames(testAssets(t), []string{"workflow", "context7-mcp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := ResolveModules(testAssets(t), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcp, _ := resolved.Config["mcp"].(map[string]any)
+	servers, _ := mcp["servers"].(map[string]any)
+	if _, ok := servers["context7"]; !ok {
+		t.Fatalf("context7-mcp missing server config: %#v", servers)
 	}
 }
 
