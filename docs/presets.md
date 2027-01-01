@@ -12,7 +12,7 @@ presets/<id>.json
 {
   "name": "blood",
   "order": 30,
-  "description": "Blood development workspace with the Blood skill, security commands, and workflow commands.",
+  "description": "Workflow workspace with the Blood skill and /blood command.",
   "modules": [
     "safety",
     "agents",

@@ -82,8 +82,8 @@ One-time repository setup:
 Tag and push from a commit on `main`:
 
 ```bash
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 The version comes from the Git tag via GoReleaser ldflags; no source version
