@@ -313,6 +313,22 @@ release, `--dry-run` to preview without writing, or `--restart-service` to
 restart the OpenCode background service after updating. Homebrew/Scoop installs
 should normally be updated through their package manager.
 
+## Blood workflow
+
+The `blood` preset adds the upstream Blood skill and `/blood` OpenCode command.
+Install the Blood toolchain, then install the OpenCode integration:
+
+```bash
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+
+opencode-kit install blood
+```
+
+In OpenCode, use `/blood` or ask for work on `.blood` files, `package.blood`, or
+Blood diagnostics. See [Blood workflow](docs/blood.md) for the quickstart,
+platform requirements, `/blood` usage, and snapshot provenance.
+
 ## Skill overrides and drift
 
 Adapted skill overrides live in:
@@ -346,6 +362,7 @@ Use `--modules-dir` when running outside the repository root.
 - [Architecture](docs/architecture.md)
 - [Modules](docs/modules.md)
 - [Presets](docs/presets.md)
+- [Blood workflow](docs/blood.md)
 - [CLI reference](docs/cli.md)
 - [Security](docs/security.md)
 - [Contributing](docs/contributing.md)
