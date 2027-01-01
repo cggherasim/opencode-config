@@ -25,7 +25,7 @@ Every built-in preset is validated against checked-in OpenCode and
 `models.dev` schema snapshots in `testdata/schemas/` during the test suite.
 Refresh those snapshots when updating the supported OpenCode baseline.
 
-- OpenCode V1 configuration and state layouts are not supported.
+- OpenCode V1 configuration and opencode-kit state version 1 are not supported.
 - OpenCode itself may add or change schema fields; schema mismatches are treated
   as compatibility issues. Use `opencode-kit doctor --schema` or
   `opencode-kit validate --schema` to check a configuration against the current

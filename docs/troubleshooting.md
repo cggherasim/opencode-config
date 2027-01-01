@@ -47,8 +47,9 @@ disable automatic restarts.
 
 ## User modules or presets are missing
 
-Custom content lives under `$XDG_CONFIG_HOME/opencode-kit/` (`~/.config/opencode-kit/`
-by default) or the directory passed with `--user-dir`. Check:
+Custom content lives under `$XDG_CONFIG_HOME/opencode-kit/`
+(`~/.config/opencode-kit/` by default) or the directory passed with `--user-dir`.
+Check:
 
 ```bash
 opencode-kit modules
