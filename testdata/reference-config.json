@@ -57,6 +57,66 @@
     },
     {
       "action": "read",
+      "effect": "deny",
+      "resource": "*.npmrc"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*.netrc"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*.git-credentials"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*.p8"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*.jks"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*.keystore"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/.docker/config.json"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/.kube/config"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/.config/gh/hosts.yml"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/.config/gcloud/application_default_credentials.json"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/.azure/accessTokens.json"
+    },
+    {
+      "action": "read",
+      "effect": "deny",
+      "resource": "*/auth.json"
+    },
+    {
+      "action": "read",
       "effect": "allow",
       "resource": "*.env.example"
     },
@@ -114,6 +174,66 @@
       "action": "edit",
       "effect": "deny",
       "resource": "*/.ssh/id_*"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.npmrc"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.netrc"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.git-credentials"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.p8"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.jks"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*.keystore"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/.docker/config.json"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/.kube/config"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/.config/gh/hosts.yml"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/.config/gcloud/application_default_credentials.json"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/.azure/accessTokens.json"
+    },
+    {
+      "action": "edit",
+      "effect": "deny",
+      "resource": "*/auth.json"
     },
     {
       "action": "edit",
@@ -633,7 +753,7 @@
         "command": [
           "npx",
           "-y",
-          "@playwright/mcp@latest"
+          "@playwright/mcp@0.0.88"
         ],
         "disabled": false
       }

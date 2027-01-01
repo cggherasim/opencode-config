@@ -35,8 +35,19 @@ The CLI:
 Release archives and packages are published with `checksums.txt`, and GitHub
 artifact attestations are generated for release assets. `install.sh` and
 `opencode-kit update` verify the archive SHA-256 checksum before extracting or
-installing the binary. Pin a specific `--version` tag when reproducible installs
-matter.
+installing the binary. Checksums detect corruption and same-channel tampering,
+but are not independent proof of authenticity. Verify build provenance with
+`gh attestation verify <archive> --repo cggherasim/opencode-kit`, or install
+through a trusted package manager. Pin a specific `--version` tag when
+reproducible installs matter.
+
+## Permission guardrails
+
+The built-in `safety` module reduces accidental destructive actions with
+ordered permission rules, but it is not a security sandbox. Shell commands
+execute with the user's filesystem, process, and network authority, and command
+patterns are best-effort guardrails. Do not rely on permission rules alone when
+handling untrusted repositories or sensitive credentials.
 
 ## Secrets
 

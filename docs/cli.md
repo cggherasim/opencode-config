@@ -124,9 +124,10 @@ Options:
 - `--no-restart-service` — do not restart the service after a repair.
 
 `doctor --fix` auto-restarts a running OpenCode background service after
-repairing, warning instead of failing if the automatic restart fails; `--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the
-final `doctor` result. Exits non-zero when checks fail, a repair conflicts, or
-the final checks remain unhealthy.
+repairing, warning instead of failing if the automatic restart fails. With
+`--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the final
+`doctor` result. Exits non-zero when checks fail, a repair conflicts, or the
+final checks remain unhealthy.
 
 ## `diff [preset|module...]`
 

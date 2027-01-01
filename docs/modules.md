@@ -126,7 +126,9 @@ OpenCode Go model routing used by the `opencode-go` preset.
 
 ### `playwright-mcp`
 
-Local Playwright MCP server configuration.
+Local Playwright MCP server configuration, pinned to
+`@playwright/mcp@0.0.88` for reproducible execution. Update the pin deliberately
+when upgrading the Playwright MCP tooling.
 
 ### `blood-skill`
 

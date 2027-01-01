@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -335,4 +336,25 @@ func TestRunErrors(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	})
+}
+
+func TestCheckRedirectRejectsHTTPSDowngrade(t *testing.T) {
+	httpsURL, err := url.Parse("https://github.com/cggherasim/opencode-kit/releases")
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpURL, err := url.Parse("http://example.com/archive.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	via := []*http.Request{{URL: httpsURL}}
+	if err := checkRedirect(&http.Request{URL: httpsURL}, via); err != nil {
+		t.Fatalf("https redirect rejected: %v", err)
+	}
+	if err := checkRedirect(&http.Request{URL: httpURL}, via); err == nil || !strings.Contains(err.Error(), "refusing redirect from https") {
+		t.Fatalf("expected https downgrade rejection, got %v", err)
+	}
+	if client := defaultHTTPClient(); client.CheckRedirect == nil {
+		t.Fatal("default HTTP client has no redirect policy")
+	}
 }

@@ -137,7 +137,31 @@ func readState(stateFile string) (*State, error) {
 	if len(state.Modules) == 0 || state.OutputDir == "" || state.Links == nil {
 		return nil, fmt.Errorf("invalid state file %s: missing required fields", stateFile)
 	}
+	if !filepath.IsAbs(state.OutputDir) {
+		return nil, fmt.Errorf("invalid state file %s: outputDir must be absolute", stateFile)
+	}
+	for entry, link := range state.Links {
+		if !isManagedEntry(entry) {
+			return nil, fmt.Errorf("invalid state file %s: unsupported link entry %q", stateFile, entry)
+		}
+		expectedSource := filepath.Join(state.OutputDir, entry)
+		if !filepath.IsAbs(link.Source) || filepath.Clean(link.Source) != expectedSource {
+			return nil, fmt.Errorf("invalid state file %s: link source for %s does not match managed output", stateFile, entry)
+		}
+		if !filepath.IsAbs(link.Target) || filepath.Base(filepath.Clean(link.Target)) != entry {
+			return nil, fmt.Errorf("invalid state file %s: invalid link target for %s", stateFile, entry)
+		}
+	}
 	return &state, nil
+}
+
+func isManagedEntry(entry string) bool {
+	for _, candidate := range assets.ManagedEntries {
+		if entry == candidate {
+			return true
+		}
+	}
+	return false
 }
 
 func writeState(stateFile string, state State) error {
@@ -150,9 +174,14 @@ func writeState(stateFile string, state State) error {
 	}
 	temporary := fmt.Sprintf("%s.tmp-%d-%d", stateFile, os.Getpid(), time.Now().UnixNano())
 	if err := os.WriteFile(temporary, append(data, '\n'), 0o644); err != nil {
+		_ = os.Remove(temporary)
 		return err
 	}
-	return os.Rename(temporary, stateFile)
+	if err := os.Rename(temporary, stateFile); err != nil {
+		_ = os.Remove(temporary)
+		return err
+	}
+	return nil
 }
 
 func WriteResolved(resolved assets.Resolved, outDir string) error {
@@ -933,9 +962,9 @@ type DoctorResult struct {
 	Checks []DoctorCheck `json:"checks"`
 }
 
-func doctorUserContent(options DoctorOptions, state *State, paths Paths, add func(string, bool, string)) {
+func doctorUserContent(options DoctorOptions, state *State, paths Paths, add func(string, bool, string)) fs.FS {
 	if options.Assets == nil {
-		return
+		return nil
 	}
 	userDirOption := options.UserDir
 	if userDirOption == "" && state != nil {
@@ -944,7 +973,7 @@ func doctorUserContent(options DoctorOptions, state *State, paths Paths, add fun
 	assetFS, _, err := resolveUserLayer(options.Assets, options.Env, userDirOption)
 	if err != nil {
 		add("user directory", false, err.Error())
-		return
+		return nil
 	}
 	modules, moduleErr := assets.ListModules(assetFS)
 	var registryErrors []string
@@ -987,7 +1016,7 @@ func doctorUserContent(options DoctorOptions, state *State, paths Paths, add fun
 	baseModules, baseModulesErr := assets.ListModules(options.Assets)
 	basePresets, basePresetsErr := assets.ListPresets(options.Assets)
 	if baseModulesErr != nil || basePresetsErr != nil {
-		return
+		return assetFS
 	}
 	var overrides []string
 	for _, module := range baseModules {
@@ -1005,6 +1034,7 @@ func doctorUserContent(options DoctorOptions, state *State, paths Paths, add fun
 	} else {
 		add("user overrides", true, "none")
 	}
+	return assetFS
 }
 
 func Doctor(options DoctorOptions) (DoctorResult, error) {
@@ -1024,7 +1054,7 @@ func Doctor(options DoctorOptions) (DoctorResult, error) {
 	} else {
 		add("state file", true, paths.StateFile)
 	}
-	doctorUserContent(options, state, paths, add)
+	userFS := doctorUserContent(options, state, paths, add)
 	if stateErr != nil || state == nil {
 		ok := true
 		for _, check := range checks {
@@ -1039,28 +1069,19 @@ func Doctor(options DoctorOptions) (DoctorResult, error) {
 		add("managed tree", false, state.OutputDir)
 	} else {
 		add("managed tree", true, state.OutputDir)
-		if options.Assets != nil {
-			userDir := options.UserDir
-			if userDir == "" {
-				userDir = state.UserDir
-			}
-			assetFS, _, userErr := resolveUserLayer(options.Assets, options.Env, userDir)
-			if userErr != nil {
-				add("user directory", false, userErr.Error())
+		if userFS != nil {
+			resolved, resolveErr := assets.ResolveModules(userFS, state.Modules)
+			if resolveErr != nil {
+				add("modules", false, resolveErr.Error())
 			} else {
-				resolved, resolveErr := assets.ResolveModules(assetFS, state.Modules)
-				if resolveErr != nil {
-					add("modules", false, resolveErr.Error())
+				add("modules", true, strings.Join(state.Modules, ", "))
+				match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
+				if matchErr != nil {
+					add("managed content", false, matchErr.Error())
+				} else if !match {
+					add("managed content", false, detail)
 				} else {
-					add("modules", true, strings.Join(state.Modules, ", "))
-					match, detail, matchErr := managedTreeMatches(resolved, state.OutputDir)
-					if matchErr != nil {
-						add("managed content", false, matchErr.Error())
-					} else if !match {
-						add("managed content", false, detail)
-					} else {
-						add("managed content", true, state.OutputDir)
-					}
+					add("managed content", true, state.OutputDir)
 				}
 			}
 		}

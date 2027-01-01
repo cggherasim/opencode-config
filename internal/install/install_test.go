@@ -539,6 +539,10 @@ func TestMalformedStateRejected(t *testing.T) {
 		{name: "invalid JSON", content: "{ invalid", want: "invalid state file", installErr: true},
 		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields", installErr: true},
 		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "unsupported version 1", installErr: true},
+		{name: "relative output dir", content: `{"version":2,"modules":["starter"],"outputDir":"relative","links":{}}`, want: "outputDir must be absolute", installErr: true},
+		{name: "unsupported link entry", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"evil":{"source":"/tmp/out/evil","target":"/tmp/config/evil"}}}`, want: "unsupported link entry", installErr: true},
+		{name: "link source mismatch", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"AGENTS.md":{"source":"/tmp/other/AGENTS.md","target":"/tmp/config/AGENTS.md"}}}`, want: "link source", installErr: true},
+		{name: "invalid link target", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"AGENTS.md":{"source":"/tmp/out/AGENTS.md","target":"/tmp/config/other"}}}`, want: "invalid link target", installErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, env, paths := setup(t)
@@ -611,6 +615,10 @@ func TestInstallWithCustomUserDirectory(t *testing.T) {
 	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || !doctor.OK {
 		t.Fatalf("doctor failed after module refresh: %#v %v", doctor.Checks, err)
+	}
+	same, err := Diff(DiffOptions{Names: []string{"custom"}, Env: env, Assets: testAssets(t)})
+	if err != nil || same.HasDifferences {
+		t.Fatalf("diff with recorded user directory = %#v, %v", same, err)
 	}
 }
 
@@ -1055,5 +1063,26 @@ func TestStatusDetails(t *testing.T) {
 	}
 	if !reflect.DeepEqual(status.Overrides, []string{"module:safety"}) {
 		t.Fatalf("overrides = %v", status.Overrides)
+	}
+}
+
+func TestDoctorReportsMissingUserDirOnce(t *testing.T) {
+	root, env, _ := setup(t)
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(root, "missing-user-dir")
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t), UserDir: missing})
+	if err != nil || doctor.OK {
+		t.Fatalf("expected doctor failure: %#v %v", doctor.Checks, err)
+	}
+	count := 0
+	for _, check := range doctor.Checks {
+		if check.Name == "user directory" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("user directory check count = %d, want 1: %#v", count, doctor.Checks)
 	}
 }
