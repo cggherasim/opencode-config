@@ -112,10 +112,11 @@ Options:
 `
 
 const statusHelp = `Usage:
-  opencode-kit status [--json] [--config-dir DIR] [--help]
+  opencode-kit status [--json] [--short] [--config-dir DIR] [--help]
 
 Options:
   --json                Print machine-readable JSON
+  --short               Print a single-line status summary
   --config-dir DIR      Use a custom OpenCode config directory
   --help, -h            Show this help
 `
@@ -548,7 +549,9 @@ func runBuild(args []string, options Options) error {
 }
 
 func runStatus(args []string, options Options) error {
-	parsed, err := parseFlags(args, map[string]flagType{"json": flagBoolean, "config-dir": flagString, "help": flagBoolean})
+	parsed, err := parseFlags(args, map[string]flagType{
+		"json": flagBoolean, "short": flagBoolean, "config-dir": flagString, "help": flagBoolean,
+	})
 	if err != nil {
 		return err
 	}
@@ -559,7 +562,7 @@ func runStatus(args []string, options Options) error {
 	if err := rejectPositionals("status", parsed); err != nil {
 		return err
 	}
-	result, err := install.Status(options.Env, stringFlag(parsed.flags, "config-dir"))
+	result, err := install.StatusWithAssets(options.Env, stringFlag(parsed.flags, "config-dir"), options.Assets)
 	if err != nil {
 		return err
 	}
@@ -568,10 +571,25 @@ func runStatus(args []string, options Options) error {
 			return err
 		}
 	} else if !result.Installed {
-		fmt.Fprintln(options.Stdout, "Not installed.")
+		if boolFlag(parsed.flags, "short") {
+			fmt.Fprintln(options.Stdout, "not installed")
+		} else {
+			fmt.Fprintln(options.Stdout, "Not installed.")
+		}
+	} else if boolFlag(parsed.flags, "short") {
+		fmt.Fprintf(options.Stdout, "installed: %s\n", strings.Join(result.Modules, ", "))
 	} else {
 		fmt.Fprintf(options.Stdout, "Modules: %s\n", strings.Join(result.Modules, ", "))
 		fmt.Fprintf(options.Stdout, "Managed tree: %s\n", result.OutputDir)
+		if result.UserDir != "" {
+			fmt.Fprintf(options.Stdout, "User dir: %s\n", result.UserDir)
+		}
+		if len(result.Overrides) > 0 {
+			fmt.Fprintf(options.Stdout, "User overrides: %s\n", strings.Join(result.Overrides, ", "))
+		}
+		if len(result.Presets) > 0 {
+			fmt.Fprintf(options.Stdout, "Matching presets: %s\n", strings.Join(result.Presets, ", "))
+		}
 		fmt.Fprintf(options.Stdout, "Updated: %s\n", result.UpdatedAt)
 		for _, entry := range result.Entries {
 			mark := "FAIL"

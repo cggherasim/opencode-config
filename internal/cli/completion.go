@@ -47,6 +47,7 @@ var completionCommands = []completionCommandSpec{
 	}},
 	{name: "status", description: "Show the active installation and link health", flags: []completionFlagSpec{
 		{name: "--json", description: "Print machine-readable JSON"},
+		{name: "--short", description: "Print a single-line status summary"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 	}},
 	{name: "refresh", description: "Re-render and relink the active modules", flags: []completionFlagSpec{

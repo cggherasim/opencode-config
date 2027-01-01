@@ -573,3 +573,34 @@ func TestUpdateCLI(t *testing.T) {
 		t.Fatalf("update accepted positional argument: %d %q", code, stderr)
 	}
 }
+
+func TestStatusDetailsAndShortCLI(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	if code, out, stderr := runCLI(t, []string{"install", "starter"}, env, assets); code != 0 {
+		t.Fatalf("install failed: %s %s", out, stderr)
+	}
+	code, out, _ := runCLI(t, []string{"status"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Matching presets: starter") {
+		t.Fatalf("unexpected status output: %d %s", code, out)
+	}
+	code, out, _ = runCLI(t, []string{"status", "--short"}, env, assets)
+	if code != 0 || strings.TrimSpace(out) != "installed: safety, agents, skill-overrides" {
+		t.Fatalf("unexpected short status: %d %q", code, out)
+	}
+	code, out, _ = runCLI(t, []string{"status", "--json"}, env, assets)
+	var status struct {
+		Presets   []string `json:"presets"`
+		Overrides []string `json:"overrides"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &status) != nil || !reflect.DeepEqual(status.Presets, []string{"starter"}) {
+		t.Fatalf("unexpected json status: %s", out)
+	}
+	if code, out, _ := runCLI(t, []string{"uninstall"}, env, assets); code != 0 {
+		t.Fatalf("uninstall failed: %s", out)
+	}
+	code, out, _ = runCLI(t, []string{"status", "--short"}, env, assets)
+	if code != 1 || strings.TrimSpace(out) != "not installed" {
+		t.Fatalf("unexpected short uninstalled status: %d %q", code, out)
+	}
+}

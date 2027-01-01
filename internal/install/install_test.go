@@ -911,3 +911,32 @@ func TestAutoRestartSkipsStoppedServiceAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out invoked opencode: %q", data)
 	}
 }
+
+func TestStatusDetails(t *testing.T) {
+	root, env, _ := setup(t)
+	userDir := filepath.Join(root, "user-content")
+	writeInstallTestFile(t, userDir, "modules/safety/module.json", `{"name":"safety","description":"custom safety"}`)
+	writeInstallTestFile(t, userDir, "presets/custom-preset.json", `{"name":"custom-preset","modules":["safety","agents","skill-overrides"]}`)
+	options := optionsFor(t, env, "custom-preset")
+	options.UserDir = userDir
+	if _, err := Install(options); err != nil {
+		t.Fatal(err)
+	}
+	status, err := StatusWithAssets(env, "", testAssets(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Installed || status.UserDir != userDir {
+		t.Fatalf("unexpected status: %#v", status)
+	}
+	if !reflect.DeepEqual(status.Modules, []string{"safety", "agents", "skill-overrides"}) {
+		t.Fatalf("modules = %v", status.Modules)
+	}
+	// built-in starter plus the user preset both resolve to the installed list.
+	if !reflect.DeepEqual(status.Presets, []string{"starter", "custom-preset"}) {
+		t.Fatalf("presets = %v", status.Presets)
+	}
+	if !reflect.DeepEqual(status.Overrides, []string{"module:safety"}) {
+		t.Fatalf("overrides = %v", status.Overrides)
+	}
+}

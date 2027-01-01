@@ -62,8 +62,17 @@ Options: `--out DIR`, `--user-dir DIR`.
 ## `status`
 
 Show the active module list, managed output directory, timestamps, link status,
-and issues. `--json` emits machine-readable JSON. Exits non-zero if not
-installed or if issues exist.
+and issues. Also reports recorded custom `userDir`, built-in modules/presets
+overridden by user content, and preset names whose expansion matches the
+installed module list.
+
+Options:
+
+- `--json` — emit machine-readable JSON including `userDir`, `overrides`, and
+  `presets`.
+- `--short` — print `installed: <modules>` or `not installed` on one line.
+
+Exits non-zero if not installed or if issues exist.
 
 ## `refresh`
 

@@ -669,11 +669,24 @@ type StatusResult struct {
 	OutputDir      string       `json:"outputDir,omitempty"`
 	PackageVersion string       `json:"packageVersion,omitempty"`
 	UpdatedAt      string       `json:"updatedAt,omitempty"`
+	UserDir        string       `json:"userDir,omitempty"`
+	Overrides      []string     `json:"overrides,omitempty"`
+	Presets        []string     `json:"presets,omitempty"`
 	Entries        []LinkStatus `json:"entries"`
 	Issues         []string     `json:"issues"`
 }
 
 func Status(env Env, configDir string) (StatusResult, error) {
+	return statusWithAssets(env, configDir, nil)
+}
+
+// StatusWithAssets reports installation status plus user content overrides and
+// presets whose expansion matches the installed module list.
+func StatusWithAssets(env Env, configDir string, assetsFS fs.FS) (StatusResult, error) {
+	return statusWithAssets(env, configDir, assetsFS)
+}
+
+func statusWithAssets(env Env, configDir string, assetsFS fs.FS) (StatusResult, error) {
 	paths, err := ResolvePaths(env, configDir)
 	if err != nil {
 		return StatusResult{}, err
@@ -691,8 +704,12 @@ func Status(env Env, configDir string) (StatusResult, error) {
 		OutputDir:      state.OutputDir,
 		PackageVersion: state.PackageVersion,
 		UpdatedAt:      state.UpdatedAt,
+		UserDir:        state.UserDir,
 		Entries:        []LinkStatus{},
 		Issues:         []string{},
+	}
+	if assetsFS != nil {
+		statusUserContent(&result, state, paths, assetsFS, env)
 	}
 	if info, err := os.Stat(state.OutputDir); err != nil || !info.IsDir() {
 		result.Issues = append(result.Issues, fmt.Sprintf("Managed output directory is missing: %s", state.OutputDir))
@@ -732,6 +749,46 @@ func Status(env Env, configDir string) (StatusResult, error) {
 		result.Entries = append(result.Entries, LinkStatus{Entry: entry, Source: link.Source, Target: link.Target, Status: "ok"})
 	}
 	return result, nil
+}
+
+func statusUserContent(result *StatusResult, state *State, paths Paths, assetsFS fs.FS, env Env) {
+	userDirOption := state.UserDir
+	userFS, _, err := resolveUserLayer(assetsFS, env, userDirOption)
+	if err != nil {
+		result.Issues = append(result.Issues, fmt.Sprintf("User content error: %v", err))
+	} else {
+		presets, err := assets.ListPresets(userFS)
+		if err == nil {
+			for _, preset := range presets {
+				moduleIDs, resolveErr := assets.ResolveNames(userFS, []string{preset.Name})
+				if resolveErr == nil && reflect.DeepEqual(moduleIDs, state.Modules) {
+					result.Presets = append(result.Presets, preset.Name)
+				}
+			}
+		}
+	}
+	root := paths.UserDir
+	if userDirOption != "" {
+		if abs, absErr := filepath.Abs(userDirOption); absErr == nil {
+			root = abs
+		}
+	}
+	baseModules, moduleErr := assets.ListModules(assetsFS)
+	basePresets, presetErr := assets.ListPresets(assetsFS)
+	if moduleErr == nil {
+		for _, module := range baseModules {
+			if _, err := os.Stat(filepath.Join(root, "modules", module.Name)); err == nil {
+				result.Overrides = append(result.Overrides, "module:"+module.Name)
+			}
+		}
+	}
+	if presetErr == nil {
+		for _, preset := range basePresets {
+			if _, err := os.Stat(filepath.Join(root, "presets", preset.Name+".json")); err == nil {
+				result.Overrides = append(result.Overrides, "preset:"+preset.Name)
+			}
+		}
+	}
 }
 
 func managedTreeMatches(resolved assets.Resolved, outputDir string) (bool, string, error) {
