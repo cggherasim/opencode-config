@@ -49,6 +49,7 @@ Usage:
 
 Commands:
   install [name...]     Resolve and install modules or presets
+  init <kind> <id>      Create a user module or preset scaffold
   modules               List available modules
   presets               List available presets
   build [name...]       Render modules/presets or write the full tree
@@ -80,6 +81,17 @@ Options:
   --restart-service     Force restart the OpenCode background service
   --no-restart-service  Do not restart the OpenCode background service
   --config-dir DIR      Use a custom OpenCode config directory
+  --user-dir DIR        Use a custom user modules/presets root
+  --help, -h            Show this help
+`
+
+const initHelp = `Usage:
+  opencode-kit init module <id> [options]
+  opencode-kit init preset <id> --modules ID,ID... [options]
+
+Options:
+  --description TEXT    Set description (default: generated)
+  --modules LIST        Comma-separated module IDs (required for presets)
   --user-dir DIR        Use a custom user modules/presets root
   --help, -h            Show this help
 `
@@ -959,6 +971,8 @@ func Run(args []string, options Options) int {
 	switch args[0] {
 	case "install":
 		runErr = runInstall(args[1:], options)
+	case "init":
+		runErr = runInit(args[1:], options)
 	case "modules":
 		runErr = runModules(args[1:], options)
 	case "presets":

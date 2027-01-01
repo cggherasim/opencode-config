@@ -33,6 +33,11 @@ var completionCommands = []completionCommandSpec{
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
+	{name: "init", description: "Create a user module or preset scaffold", flags: []completionFlagSpec{
+		{name: "--description", description: "Set description", value: true},
+		{name: "--modules", description: "Comma-separated module IDs", value: true},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
+	}},
 	{name: "modules", description: "List available modules", flags: []completionFlagSpec{
 		{name: "--json", description: "Print modules as JSON"},
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
