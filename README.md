@@ -140,7 +140,12 @@ $XDG_CONFIG_HOME/opencode-kit/modules/<id>/module.json
 ```
 
 A user module directory replaces the built-in module with the same ID as a
-whole unit.
+whole unit. Scaffold a new module with:
+
+```bash
+opencode-kit init module my-module
+opencode-kit init preset my-preset --modules safety,agents,skill-overrides,my-module
+```
 
 ## Presets
 
@@ -210,6 +215,8 @@ opencode-kit build starter --out ./preview
 
 ```text
 opencode-kit install [preset|module...] [--force] [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
+opencode-kit init module <id> [--description TEXT] [--user-dir DIR]
+opencode-kit init preset <id> --modules ID,ID... [--description TEXT] [--user-dir DIR]
 opencode-kit modules [--json] [--user-dir DIR]
 opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
