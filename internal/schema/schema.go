@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -97,6 +98,24 @@ func collectRefs(value any, refs map[string]bool) {
 	}
 }
 
+func filePathFromURL(parsed *url.URL) string {
+	path := parsed.Path
+	if runtime.GOOS == "windows" {
+		if len(path) >= 3 && path[0] == '/' && path[2] == ':' {
+			path = path[1:]
+		}
+		if parsed.Host != "" && parsed.Host != "localhost" {
+			path = "//" + parsed.Host + path
+		}
+	}
+	return filepath.FromSlash(path)
+}
+
+func fileURL(path string) string {
+	path = filepath.ToSlash(path)
+	return (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(path, "/")}).String()
+}
+
 func Load(source string) (*LoadedSchema, error) {
 	parsedSource, err := url.Parse(source)
 	if err != nil {
@@ -114,7 +133,7 @@ func Load(source string) (*LoadedSchema, error) {
 	} else {
 		filePath := source
 		if parsedSource.Scheme == "file" {
-			filePath = filepath.FromSlash(parsedSource.Path)
+			filePath = filePathFromURL(parsedSource)
 		}
 		data, err = os.ReadFile(filePath)
 		if err != nil {
@@ -124,7 +143,7 @@ func Load(source string) (*LoadedSchema, error) {
 		if err != nil {
 			return nil, fmt.Errorf("could not resolve schema path %s: %w", source, err)
 		}
-		rootURL = "file://" + filepath.ToSlash(abs)
+		rootURL = fileURL(abs)
 	}
 	doc, err := parseSchemaJSON(data, "schema "+source)
 	if err != nil {

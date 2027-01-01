@@ -2,6 +2,7 @@ package install
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -545,24 +546,37 @@ func TestDoctorDetectsManagedDriftAndUnknownModule(t *testing.T) {
 func TestMalformedStateRejected(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		content    string
+		content    func(root string, paths Paths) string
 		want       string
 		installErr bool
 	}{
-		{name: "invalid JSON", content: "{ invalid", want: "invalid state file", installErr: true},
-		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields", installErr: true},
-		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "unsupported version 1", installErr: true},
-		{name: "relative output dir", content: `{"version":2,"modules":["starter"],"outputDir":"relative","links":{}}`, want: "outputDir must be absolute", installErr: true},
-		{name: "unsupported link entry", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"evil":{"source":"/tmp/out/evil","target":"/tmp/config/evil"}}}`, want: "unsupported link entry", installErr: true},
-		{name: "link source mismatch", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"AGENTS.md":{"source":"/tmp/other/AGENTS.md","target":"/tmp/config/AGENTS.md"}}}`, want: "link source", installErr: true},
-		{name: "invalid link target", content: `{"version":2,"modules":["starter"],"outputDir":"/tmp/out","links":{"AGENTS.md":{"source":"/tmp/out/AGENTS.md","target":"/tmp/config/other"}}}`, want: "invalid link target", installErr: true},
+		{name: "invalid JSON", content: func(string, Paths) string { return "{ invalid" }, want: "invalid state file", installErr: true},
+		{name: "missing required fields", content: func(string, Paths) string { return `{"version":2}` }, want: "missing required fields", installErr: true},
+		{name: "legacy version 1", content: func(string, Paths) string {
+			return `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`
+		}, want: "unsupported version 1", installErr: true},
+		{name: "relative output dir", content: func(string, Paths) string {
+			return `{"version":2,"modules":["starter"],"outputDir":"relative","links":{}}`
+		}, want: "outputDir must be absolute", installErr: true},
+		{name: "unsupported link entry", content: func(_ string, paths Paths) string {
+			return fmt.Sprintf(`{"version":2,"modules":["starter"],"outputDir":%q,"links":{"evil":{"source":%q,"target":%q}}}`,
+				paths.ManagedDir, filepath.Join(paths.ManagedDir, "evil"), filepath.Join(paths.ConfigDir, "evil"))
+		}, want: "unsupported link entry", installErr: true},
+		{name: "link source mismatch", content: func(root string, paths Paths) string {
+			return fmt.Sprintf(`{"version":2,"modules":["starter"],"outputDir":%q,"links":{"AGENTS.md":{"source":%q,"target":%q}}}`,
+				paths.ManagedDir, filepath.Join(root, "other", "AGENTS.md"), filepath.Join(paths.ConfigDir, "AGENTS.md"))
+		}, want: "link source", installErr: true},
+		{name: "invalid link target", content: func(_ string, paths Paths) string {
+			return fmt.Sprintf(`{"version":2,"modules":["starter"],"outputDir":%q,"links":{"AGENTS.md":{"source":%q,"target":%q}}}`,
+				paths.ManagedDir, filepath.Join(paths.ManagedDir, "AGENTS.md"), filepath.Join(paths.ConfigDir, "other"))
+		}, want: "invalid link target", installErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, env, paths := setup(t)
+			root, env, paths := setup(t)
 			if err := os.MkdirAll(filepath.Dir(paths.StateFile), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(paths.StateFile, []byte(tc.content), 0o644); err != nil {
+			if err := os.WriteFile(paths.StateFile, []byte(tc.content(root, paths)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := Status(env, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
