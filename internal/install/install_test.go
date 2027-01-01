@@ -911,3 +911,54 @@ func TestAutoRestartSkipsStoppedServiceAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out invoked opencode: %q", data)
 	}
 }
+
+func TestInstallDryRunPreview(t *testing.T) {
+	_, env, paths := setup(t)
+	dryOps := optionsFor(t, env, "starter")
+	dryOps.DryRun = true
+	fresh, err := Install(dryOps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshText := strings.Join(fresh.Messages, "\n")
+	if !strings.Contains(freshText, "Resolved modules: safety, agents, skill-overrides") {
+		t.Fatalf("missing resolved modules: %v", fresh.Messages)
+	}
+	if !strings.Contains(freshText, "Would create managed tree") {
+		t.Fatalf("missing managed tree preview: %v", fresh.Messages)
+	}
+	if _, err := os.Stat(paths.ManagedDir); !os.IsNotExist(err) {
+		t.Fatal("dry-run created managed tree")
+	}
+
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
+		t.Fatal(err)
+	}
+	preview := optionsFor(t, env, "opencode-go")
+	preview.DryRun = true
+	result, err := Install(preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(result.Messages, "\n")
+	if !strings.Contains(text, "Resolved modules:") || !strings.Contains(text, "--- current/opencode.json") {
+		t.Fatalf("missing config preview: %v", result.Messages)
+	}
+	if !strings.Contains(text, "commands/commit.md") {
+		t.Fatalf("missing added file preview: %v", result.Messages)
+	}
+
+	managedAgents := filepath.Join(paths.ManagedDir, "AGENTS.md")
+	if err := os.WriteFile(managedAgents, []byte("modified\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	current := optionsFor(t, env, "starter")
+	current.DryRun = true
+	result, err = Install(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(result.Messages, "\n"), "~ AGENTS.md (changed)") {
+		t.Fatalf("missing file change preview: %v", result.Messages)
+	}
+}
