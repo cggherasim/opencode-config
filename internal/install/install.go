@@ -140,6 +140,50 @@ func readState(stateFile string) (*State, error) {
 	return &state, nil
 }
 
+func readInstallState(stateFile string) (*State, error) {
+	data, err := os.ReadFile(stateFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var header struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(data, &header); err != nil {
+		return nil, fmt.Errorf("invalid state file %s: %w", stateFile, err)
+	}
+	switch header.Version {
+	case 2:
+		return readState(stateFile)
+	case 1:
+		var legacy struct {
+			Version     int                  `json:"version"`
+			Profile     string               `json:"profile"`
+			OutputDir   string               `json:"outputDir"`
+			InstalledAt string               `json:"installedAt"`
+			Links       map[string]StateLink `json:"links"`
+		}
+		if err := json.Unmarshal(data, &legacy); err != nil {
+			return nil, fmt.Errorf("invalid state file %s: %w", stateFile, err)
+		}
+		if legacy.Profile == "" || legacy.OutputDir == "" || legacy.Links == nil {
+			return nil, fmt.Errorf("invalid state file %s: missing required fields", stateFile)
+		}
+		return &State{
+			Version:     1,
+			OutputDir:   legacy.OutputDir,
+			InstalledAt: legacy.InstalledAt,
+			Links:       legacy.Links,
+		}, nil
+	case 0:
+		return nil, fmt.Errorf("invalid state file %s: missing required fields", stateFile)
+	default:
+		return nil, fmt.Errorf("invalid state file %s: unsupported version %d", stateFile, header.Version)
+	}
+}
+
 func writeState(stateFile string, state State) error {
 	if err := os.MkdirAll(filepath.Dir(stateFile), 0o755); err != nil {
 		return err
@@ -412,7 +456,7 @@ func Install(options InstallOptions) (InstallResult, error) {
 		return InstallResult{}, err
 	}
 	outputDir := paths.ManagedDir
-	previous, err := readState(paths.StateFile)
+	previous, err := readInstallState(paths.StateFile)
 	if err != nil {
 		return InstallResult{}, err
 	}

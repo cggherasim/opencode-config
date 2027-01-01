@@ -34,7 +34,8 @@ Behavior:
 - The managed tree is rendered into a staging directory and swapped into place.
 - State version 2 records the resolved module list and optional custom user
   directory.
-- Legacy version 1 profile state fails with a reinstall instruction.
+- Running `install` over legacy version 1 profile state replaces owned links safely
+  and writes state version 2; other commands report a reinstall instruction.
 
 ## `modules`
 

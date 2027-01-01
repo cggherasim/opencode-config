@@ -526,12 +526,13 @@ func TestDoctorDetectsManagedDriftAndUnknownModule(t *testing.T) {
 
 func TestMalformedStateRejected(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		content string
-		want    string
+		name       string
+		content    string
+		want       string
+		installErr bool
 	}{
-		{name: "invalid JSON", content: "{ invalid", want: "invalid state file"},
-		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields"},
+		{name: "invalid JSON", content: "{ invalid", want: "invalid state file", installErr: true},
+		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields", installErr: true},
 		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "legacy profile state"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -545,8 +546,8 @@ func TestMalformedStateRejected(t *testing.T) {
 			if _, err := Status(env, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected status error containing %q, got %v", tc.want, err)
 			}
-			if _, err := Install(optionsFor(t, env, "starter")); err == nil {
-				t.Fatal("expected install error")
+			if _, err := Install(optionsFor(t, env, "starter")); (err != nil) != tc.installErr {
+				t.Fatalf("install error = %v, want error=%v", err, tc.installErr)
 			}
 		})
 	}
@@ -789,5 +790,66 @@ func TestInstallRejectsEmptySelection(t *testing.T) {
 	_, env, _ := setup(t)
 	if _, err := Install(InstallOptions{Assets: testAssets(t), Env: env}); err == nil {
 		t.Fatal("expected empty selection error")
+	}
+}
+
+func TestInstallRecoversLegacyState(t *testing.T) {
+	_, env, paths := setup(t)
+	oldOutput := filepath.Join(paths.DataDir, "profiles", "maintainer")
+	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entries := []string{"AGENTS.md", "agents", "opencode.json", "skills"}
+	links := map[string]StateLink{}
+	for _, entry := range entries {
+		source := filepath.Join(oldOutput, entry)
+		target := filepath.Join(paths.ConfigDir, entry)
+		if err := os.Symlink(source, target); err != nil {
+			t.Fatal(err)
+		}
+		links[entry] = StateLink{Source: source, Target: target, UpdatedAt: "2026-12-31T00:00:00Z"}
+	}
+	legacy := map[string]any{
+		"version":        1,
+		"profile":        "maintainer",
+		"outputDir":      oldOutput,
+		"packageVersion": "0.3.0",
+		"installedAt":    "2026-12-31T00:00:00Z",
+		"updatedAt":      "2026-12-31T00:00:00Z",
+		"links":          links,
+	}
+	data, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(paths.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.StateFile, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Status(env, ""); err == nil || !strings.Contains(err.Error(), "legacy profile state") {
+		t.Fatalf("expected status legacy error, got %v", err)
+	}
+
+	if _, err := Install(optionsFor(t, env, "all")); err != nil {
+		t.Fatalf("install should recover legacy state: %v", err)
+	}
+	state := readStateForTest(t, paths)
+	if state.Version != 2 || len(state.Modules) != 8 {
+		t.Fatalf("unexpected migrated state: %#v", state)
+	}
+	for _, entry := range entries {
+		link, err := os.Readlink(filepath.Join(paths.ConfigDir, entry))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if link != filepath.Join(paths.ManagedDir, entry) {
+			t.Fatalf("%s -> %s, want managed path", entry, link)
+		}
+	}
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("doctor failed after legacy migration: %#v %v", doctor.Checks, err)
 	}
 }
