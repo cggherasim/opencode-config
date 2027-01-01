@@ -142,6 +142,31 @@ Options:
 
 Print a shell completion script for `bash`, `zsh`, `fish`, or `powershell`.
 
+### Install completion
+
+```bash
+opencode-kit completion --install
+opencode-kit completion --install --shell fish
+opencode-kit completion --install --shell bash --dry-run
+```
+
+Options:
+
+- `--install` — write the completion file to the shell's standard user location.
+- `--shell SHELL` — select the shell when it cannot be detected from `$SHELL`.
+- `--dry-run` — print the destination and configuration instructions without
+  writing files.
+
+Install locations:
+
+- Bash: `$XDG_DATA_HOME/bash-completion/completions/opencode-kit`
+- Zsh: `~/.zsh/completions/_opencode-kit` (prints `fpath` instructions)
+- Fish: `$XDG_CONFIG_HOME/fish/completions/opencode-kit.fish`
+- PowerShell: `$XDG_DATA_HOME/opencode-kit/completions/opencode-kit.ps1` (prints a `$PROFILE` dot-source instruction)
+
+Existing files with identical content report up to date; existing files are
+replaced atomically when the generated script differs.
+
 ## `update`
 
 Update the standalone binary from GitHub Releases.
