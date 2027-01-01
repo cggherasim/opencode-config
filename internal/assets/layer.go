@@ -12,9 +12,8 @@ import (
 )
 
 // LayeredFS overlays asset roots on top of a base filesystem.
-// Later roots take precedence. Profile and component directories are shadowed
-// as whole units so a user override cannot inherit stale files from a lower
-// layer.
+// Later roots take precedence. Module directories are shadowed as whole units so a user override cannot
+// inherit stale files from a lower layer.
 type LayeredFS struct {
 	roots []fs.FS
 }
@@ -40,7 +39,7 @@ func (l *LayeredFS) route(name string) (root fs.FS, union bool, found bool) {
 	if name == "." {
 		return nil, true, true
 	}
-	if name == "profiles" || name == "components" {
+	if name == "modules" || name == "presets" {
 		for _, candidate := range l.roots {
 			if info, err := fs.Stat(candidate, name); err == nil && info.IsDir() {
 				return nil, true, true
@@ -49,7 +48,7 @@ func (l *LayeredFS) route(name string) (root fs.FS, union bool, found bool) {
 		return nil, false, false
 	}
 	parts := strings.Split(name, "/")
-	if len(parts) >= 2 && (parts[0] == "profiles" || parts[0] == "components") {
+	if len(parts) >= 2 && parts[0] == "modules" {
 		assetDir := path.Join(parts[0], parts[1])
 		for _, candidate := range l.roots {
 			if info, err := fs.Stat(candidate, assetDir); err == nil && info.IsDir() {

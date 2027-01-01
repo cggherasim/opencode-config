@@ -1,0 +1,11 @@
+{
+  "name": "workflow",
+  "description": "Starter workspace plus security review and workflow commands.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands"
+  ]
+}

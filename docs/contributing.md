@@ -23,20 +23,22 @@ directories and do not touch your real OpenCode configuration. The test suite
 also exercises `install.sh` against a local HTTP release fixture, including
 checksum verification and the `wget` fallback.
 
-## Adding or changing components
+## Adding or changing modules and presets
 
-1. Add or update files under `components/<id>/`.
-2. Keep `component.json` `name` aligned with the directory name.
+1. Add or update files under `modules/<id>/`.
+2. Keep `module.json` `name` aligned with the directory name.
 3. Use config fragments (`config.json` or `config.jsonc`) for configuration
    changes and `files/` for file overlays.
 4. Scripts with a `#!` shebang are installed executable; other files are `0644`.
-5. Add or update tests under `internal/...` when behaviour or shipped content
+5. Add or update flat presets under `presets/<id>.json` when a module should be
+   included in a shortcut. Keep the `all` preset covering every built-in module.
+6. Add or update tests under `internal/...` when behaviour or shipped content
    changes.
-6. Run `gofmt -w .`, `go vet ./...`, and `go test ./...`.
+7. Run `gofmt -w .`, `go vet ./...`, and `go test ./...`.
 
 ## Updating skill overrides
 
-Overrides live in `components/skills-overrides/files/skills/`. After running
+Overrides live in `modules/skill-overrides/files/skills/`. After running
 `npx skills update` to refresh upstream copies in `~/.agents/skills`, run from
 the repository checkout:
 
@@ -45,7 +47,7 @@ go run ./cmd/opencode-kit drift
 ```
 
 If drift is reported, merge the upstream changes into the override directory,
-update `components/skills-overrides/README.md` if local changes changed, run the
+update `modules/skill-overrides/README.md` if local changes changed, run the
 tests, then record the new baseline:
 
 ```bash

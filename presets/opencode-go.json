@@ -1,0 +1,12 @@
+{
+  "name": "opencode-go",
+  "description": "Workflow workspace with OpenCode Go model routing.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "opencode-go-models"
+  ]
+}

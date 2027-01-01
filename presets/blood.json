@@ -1,0 +1,12 @@
+{
+  "name": "blood",
+  "description": "Blood development workspace with the Blood skill, security commands, and workflow commands.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "blood-skill"
+  ]
+}

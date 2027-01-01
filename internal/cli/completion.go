@@ -25,45 +25,46 @@ var completionGlobalFlags = []completionFlagSpec{
 }
 
 var completionCommands = []completionCommandSpec{
-	{name: "install", description: "Resolve and install a profile", flags: []completionFlagSpec{
+	{name: "install", description: "Resolve and install modules or presets", flags: []completionFlagSpec{
 		{name: "--force", description: "Back up and replace conflicting paths"},
 		{name: "--dry-run", description: "Show planned actions without changing files"},
 		{name: "--restart-service", description: "Run opencode service restart after installing"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
-		{name: "--assets-dir", description: "Use a custom user assets directory", value: true},
-		{name: "--overlay", description: "Merge a JSON/JSONC config overlay", value: true},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
-	{name: "profiles", description: "List available profiles", flags: []completionFlagSpec{
-		{name: "--json", description: "Print profiles as JSON"},
-		{name: "--assets-dir", description: "Use a custom user assets directory", value: true},
+	{name: "modules", description: "List available modules", flags: []completionFlagSpec{
+		{name: "--json", description: "Print modules as JSON"},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
-	{name: "build", description: "Render a profile config or write its full tree", flags: []completionFlagSpec{
+	{name: "presets", description: "List available presets", flags: []completionFlagSpec{
+		{name: "--json", description: "Print presets as JSON"},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
+	}},
+	{name: "build", description: "Render modules/presets or write the full tree", flags: []completionFlagSpec{
 		{name: "--out", description: "Write the resolved tree to a directory", value: true},
-		{name: "--assets-dir", description: "Use a custom user assets directory", value: true},
-		{name: "--overlay", description: "Merge a JSON/JSONC config overlay", value: true},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
 	{name: "status", description: "Show the active installation and link health", flags: []completionFlagSpec{
 		{name: "--json", description: "Print machine-readable JSON"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 	}},
-	{name: "refresh", description: "Re-render and relink the active profile", flags: []completionFlagSpec{
+	{name: "refresh", description: "Re-render and relink the active modules", flags: []completionFlagSpec{
 		{name: "--dry-run", description: "Show planned actions without changing files"},
 		{name: "--restart-service", description: "Run opencode service restart after refreshing"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
-		{name: "--assets-dir", description: "Override the recorded user assets directory", value: true},
+		{name: "--user-dir", description: "Override the recorded user content directory", value: true},
 	}},
 	{name: "doctor", description: "Validate the active installation and config", flags: []completionFlagSpec{
 		{name: "--schema", description: "Validate against the OpenCode JSON schema"},
 		{name: "--schema-file", description: "Validate against a local JSON schema file", value: true},
 		{name: "--json", description: "Print machine-readable JSON"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
-		{name: "--assets-dir", description: "Override the recorded user assets directory", value: true},
+		{name: "--user-dir", description: "Override the recorded user content directory", value: true},
 		{name: "--fix", description: "Repair safe issues found by doctor"},
 		{name: "--dry-run", description: "Show repair actions without changing files"},
 	}},
 	{name: "diff", description: "Preview config and file differences", flags: []completionFlagSpec{
-		{name: "--assets-dir", description: "Override the recorded user assets directory", value: true},
-		{name: "--overlay", description: "Merge a JSON/JSONC config overlay", value: true},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 		{name: "--json", description: "Print machine-readable JSON"},
 		{name: "--exit-code", description: "Exit with status 1 when differences exist"},
@@ -75,14 +76,14 @@ var completionCommands = []completionCommandSpec{
 	}},
 	{name: "uninstall", description: "Remove symlinks owned by opencode-kit", flags: []completionFlagSpec{
 		{name: "--dry-run", description: "Show planned actions without changing files"},
-		{name: "--purge", description: "Also remove managed profile data"},
+		{name: "--purge", description: "Also remove managed module data"},
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 	}},
 	{name: "drift", description: "Check skill override snapshots against upstream copies", flags: []completionFlagSpec{
 		{name: "--record", description: "Record current upstream hashes into the manifest"},
 		{name: "--quiet", description: "Suppress the success message"},
 		{name: "--upstream-dir", description: "Directory containing upstream copies", value: true},
-		{name: "--assets-dir", description: "Repository/assets directory", value: true},
+		{name: "--modules-dir", description: "Repository checkout containing modules/", value: true},
 	}},
 	{name: "update", description: "Update the opencode-kit binary", flags: []completionFlagSpec{
 		{name: "--check", description: "Check whether an update is available"},

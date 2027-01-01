@@ -33,16 +33,16 @@ func (e Env) List() []string {
 }
 
 type Paths struct {
-	Home          string
-	ConfigBase    string
-	DataBase      string
-	StateBase     string
-	ConfigDir     string
-	DataDir       string
-	ProfilesDir   string
-	UserAssetsDir string
-	StateDir      string
-	StateFile     string
+	Home       string
+	ConfigBase string
+	DataBase   string
+	StateBase  string
+	ConfigDir  string
+	DataDir    string
+	ManagedDir string
+	UserDir    string
+	StateDir   string
+	StateFile  string
 }
 
 func xdgBase(env Env, name, fallback string) string {
@@ -78,15 +78,15 @@ func ResolvePaths(env Env, configDirOverride string) (Paths, error) {
 	dataDir := filepath.Join(dataBase, "opencode-kit")
 	stateDir := filepath.Join(stateBase, "opencode-kit")
 	return Paths{
-		Home:          home,
-		ConfigBase:    configBase,
-		DataBase:      dataBase,
-		StateBase:     stateBase,
-		ConfigDir:     configDir,
-		DataDir:       dataDir,
-		ProfilesDir:   filepath.Join(dataDir, "profiles"),
-		UserAssetsDir: filepath.Join(configBase, "opencode-kit"),
-		StateDir:      stateDir,
-		StateFile:     filepath.Join(stateDir, "state.json"),
+		Home:       home,
+		ConfigBase: configBase,
+		DataBase:   dataBase,
+		StateBase:  stateBase,
+		ConfigDir:  configDir,
+		DataDir:    dataDir,
+		ManagedDir: filepath.Join(dataDir, "managed"),
+		UserDir:    filepath.Join(configBase, "opencode-kit"),
+		StateDir:   stateDir,
+		StateFile:  filepath.Join(stateDir, "state.json"),
 	}, nil
 }

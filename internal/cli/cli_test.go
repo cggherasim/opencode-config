@@ -42,18 +42,36 @@ func tempEnv(t *testing.T) (string, install.Env) {
 
 func runCLI(t *testing.T, args []string, env install.Env, assets fs.FS) (int, string, string) {
 	t.Helper()
+	return runCLIWithInput(t, args, env, assets, "")
+}
+
+func runCLIWithInput(t *testing.T, args []string, env install.Env, assets fs.FS, input string) (int, string, string) {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Run(args, Options{
 		Assets:  assets,
 		Version: "0.1.0",
 		Env:     env,
+		Stdin:   strings.NewReader(input),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
 	})
 	return code, stdout.String(), stderr.String()
 }
 
-func TestHelpVersionProfilesAndBuild(t *testing.T) {
+func writeCLIFile(t *testing.T, root, relative, content string) string {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(relative))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestHelpVersionModulesPresetsAndBuild(t *testing.T) {
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
 
@@ -63,27 +81,38 @@ func TestHelpVersionProfilesAndBuild(t *testing.T) {
 	if code, out, _ := runCLI(t, []string{"--version"}, env, assets); code != 0 || strings.TrimSpace(out) != "0.1.0" {
 		t.Fatalf("version output = %q", out)
 	}
-	code, out, _ := runCLI(t, []string{"profiles", "--json"}, env, assets)
+	code, out, _ := runCLI(t, []string{"modules", "--json"}, env, assets)
 	if code != 0 {
-		t.Fatalf("profiles exit = %d", code)
+		t.Fatalf("modules exit = %d", code)
 	}
-	var profiles []map[string]any
-	if err := json.Unmarshal([]byte(out), &profiles); err != nil {
+	var modules []map[string]any
+	if err := json.Unmarshal([]byte(out), &modules); err != nil {
 		t.Fatal(err)
 	}
-	if len(profiles) != 2 || profiles[0]["name"] != "default" || profiles[1]["name"] != "maintainer" {
-		t.Fatalf("unexpected profiles: %#v", profiles)
+	if len(modules) != 8 || modules[0]["name"] != "agents" || modules[1]["name"] != "blood-skill" {
+		t.Fatalf("unexpected modules: %#v", modules)
+	}
+	code, out, _ = runCLI(t, []string{"presets", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("presets exit = %d", code)
+	}
+	var presets []map[string]any
+	if err := json.Unmarshal([]byte(out), &presets); err != nil {
+		t.Fatal(err)
+	}
+	if len(presets) != 6 || presets[0]["name"] != "all" || presets[1]["name"] != "blood" {
+		t.Fatalf("unexpected presets: %#v", presets)
 	}
 
-	code, out, _ = runCLI(t, []string{"build", "maintainer"}, env, assets)
+	code, out, _ = runCLI(t, []string{"build", "opencode-go", "playwright"}, env, assets)
 	if code != 0 {
-		t.Fatalf("build maintainer exit = %d", code)
+		t.Fatalf("build opencode-go playwright exit = %d", code)
 	}
 	var actual, expected any
 	if err := json.Unmarshal([]byte(out), &actual); err != nil {
 		t.Fatal(err)
 	}
-	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "maintainer-config.json"))
+	fixtureData, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "reference-config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,19 +120,21 @@ func TestHelpVersionProfilesAndBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, expected) {
-		t.Fatal("CLI build maintainer differs from reference fixture")
+		t.Fatal("CLI build opencode-go playwright differs from reference fixture")
 	}
 
 	dir := t.TempDir()
 	outDir := filepath.Join(dir, "out")
-	code, _, _ = runCLI(t, []string{"build", "default", "--out", outDir}, env, assets)
-	if code != 0 {
+	if code, _, _ := runCLI(t, []string{"build", "blood", "--out", outDir}, env, assets); code != 0 {
 		t.Fatalf("build --out failed")
 	}
-	if _, err := os.Stat(filepath.Join(outDir, "skills", "brainstorming", "SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(outDir, "skills", "blood", "SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, _ := runCLI(t, []string{"build", "default", "--out", outDir}, env, assets); code == 0 {
+	if _, err := os.Stat(filepath.Join(outDir, "commands", "blood.md")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := runCLI(t, []string{"build", "starter", "--out", outDir}, env, assets); code == 0 {
 		t.Fatal("build into non-empty directory should fail")
 	}
 }
@@ -112,19 +143,22 @@ func TestInstallLifecycle(t *testing.T) {
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
 
-	code, out, stderr := runCLI(t, []string{"install", "default"}, env, assets)
+	code, out, stderr := runCLI(t, []string{"install", "starter"}, env, assets)
 	if code != 0 {
-		t.Fatalf("install failed: %s %s %s", out, stderr, "")
+		t.Fatalf("install failed: %s %s", out, stderr)
 	}
-	if !strings.Contains(out, `Installed profile "default"`) {
+	if !strings.Contains(out, "Installed modules: safety, agents, skill-overrides.") {
 		t.Fatalf("missing install message: %s", out)
 	}
 	code, statusOut, _ := runCLI(t, []string{"status", "--json"}, env, assets)
 	if code != 0 {
 		t.Fatalf("status failed: %s", statusOut)
 	}
-	var status map[string]any
-	if err := json.Unmarshal([]byte(statusOut), &status); err != nil || status["profile"] != "default" {
+	var status struct {
+		Installed bool     `json:"installed"`
+		Modules   []string `json:"modules"`
+	}
+	if err := json.Unmarshal([]byte(statusOut), &status); err != nil || !status.Installed || !reflect.DeepEqual(status.Modules, []string{"safety", "agents", "skill-overrides"}) {
 		t.Fatalf("unexpected status: %s %v", statusOut, err)
 	}
 	code, doctorOut, _ := runCLI(t, []string{"doctor", "--json"}, env, assets)
@@ -161,11 +195,74 @@ func TestInstallLifecycle(t *testing.T) {
 	}
 }
 
+func TestInteractiveInstall(t *testing.T) {
+	_, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+
+	code, out, stderr := runCLIWithInput(t, []string{"install"}, env, assets, "blood,opencode-go\nplaywright-mcp\n")
+	if code != 0 {
+		t.Fatalf("interactive install failed: %d %s %s", code, out, stderr)
+	}
+	if !strings.Contains(out, "Select presets") || !strings.Contains(out, "Extra modules") {
+		t.Fatalf("missing prompts: %s", out)
+	}
+	code, statusOut, _ := runCLI(t, []string{"status", "--json"}, env, assets)
+	if code != 0 {
+		t.Fatalf("status failed: %s", statusOut)
+	}
+	var status struct {
+		Modules []string `json:"modules"`
+	}
+	if err := json.Unmarshal([]byte(statusOut), &status); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"safety", "agents", "skill-overrides", "security-commands", "workflow-commands",
+		"blood-skill", "opencode-go-models", "playwright-mcp",
+	}
+	if !reflect.DeepEqual(status.Modules, want) {
+		t.Fatalf("modules = %v, want %v", status.Modules, want)
+	}
+
+	_, defaultEnv := tempEnv(t)
+	code, out, stderr = runCLIWithInput(t, []string{"install"}, defaultEnv, assets, "\n\n")
+	if code != 0 || !strings.Contains(out, "Installed modules: safety, agents, skill-overrides.") {
+		t.Fatalf("default interactive failed: %d %s %s", code, out, stderr)
+	}
+	code, statusOut, _ = runCLI(t, []string{"status", "--json"}, defaultEnv, assets)
+	if code != 0 {
+		t.Fatalf("status failed: %s", statusOut)
+	}
+	if err := json.Unmarshal([]byte(statusOut), &status); err != nil || !reflect.DeepEqual(status.Modules, []string{"safety", "agents", "skill-overrides"}) {
+		t.Fatalf("unexpected default module list: %s", statusOut)
+	}
+
+	_, customEnv := tempEnv(t)
+	code, _, stderr = runCLIWithInput(t, []string{"install"}, customEnv, assets, "0\nplaywright-mcp\n")
+	if code != 0 {
+		t.Fatalf("custom module selection failed: %d %s", code, stderr)
+	}
+	code, statusOut, _ = runCLI(t, []string{"status", "--json"}, customEnv, assets)
+	if code != 0 || !strings.Contains(statusOut, `"playwright-mcp"`) {
+		t.Fatalf("unexpected custom selection: %s", statusOut)
+	}
+
+	_, eofEnv := tempEnv(t)
+	code, _, stderr = runCLIWithInput(t, []string{"install"}, eofEnv, assets, "")
+	if code == 0 || !strings.Contains(stderr, "no selection provided") {
+		t.Fatalf("EOF should fail with help: %d %q", code, stderr)
+	}
+	_, badEnv := tempEnv(t)
+	code, _, stderr = runCLIWithInput(t, []string{"install"}, badEnv, assets, "99\n")
+	if code == 0 || !strings.Contains(stderr, "invalid preset selection") {
+		t.Fatalf("invalid preset should fail: %d %q", code, stderr)
+	}
+}
+
 func TestCLIErrors(t *testing.T) {
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
-	code, _, stderr := runCLI(t, []string{"install", "does-not-exist"}, env, assets)
-	if code == 0 || !strings.Contains(stderr, "ERROR:") {
+	if code, _, stderr := runCLI(t, []string{"install", "does-not-exist"}, env, assets); code == 0 || !strings.Contains(stderr, "ERROR:") {
 		t.Fatalf("expected error: code=%d stderr=%q", code, stderr)
 	}
 	if code, _, _ := runCLI(t, []string{"install", "--bogus"}, env, assets); code == 0 {
@@ -178,9 +275,9 @@ func TestCLIErrors(t *testing.T) {
 
 func TestDriftCLI(t *testing.T) {
 	root := t.TempDir()
-	assetsDir := filepath.Join(root, "assets")
+	modulesDir := filepath.Join(root, "repo")
 	upstreamDir := filepath.Join(root, "upstream")
-	overrideDir := filepath.Join(assetsDir, "components", "skills-overrides", "files", "skills", "demo")
+	overrideDir := filepath.Join(modulesDir, "modules", "skill-overrides", "files", "skills", "demo")
 	upstreamDemo := filepath.Join(upstreamDir, "demo")
 	for _, dir := range []string{overrideDir, upstreamDemo} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -206,13 +303,13 @@ func TestDriftCLI(t *testing.T) {
 		},
 	}
 	manifestData, _ := json.Marshal(manifest)
-	manifestPath := filepath.Join(assetsDir, "components", "skills-overrides", "manifest.json")
+	manifestPath := filepath.Join(modulesDir, "modules", "skill-overrides", "manifest.json")
 	if err := os.WriteFile(manifestPath, manifestData, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
-	args := []string{"drift", "--assets-dir", assetsDir, "--upstream-dir", upstreamDir}
+	args := []string{"drift", "--modules-dir", modulesDir, "--upstream-dir", upstreamDir}
 	if code, out, stderr := runCLI(t, args, env, assets); code != 0 || !strings.Contains(out, "No skill drift") {
 		t.Fatalf("clean drift failed: %d %s %s", code, out, stderr)
 	}
@@ -236,7 +333,8 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 
 	helpCases := map[string]string{
 		"install":    "--force",
-		"profiles":   "--json",
+		"modules":    "--json",
+		"presets":    "--json",
 		"build":      "--out",
 		"status":     "--config-dir",
 		"refresh":    "--restart-service",
@@ -258,13 +356,12 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 		}
 	}
 
-	for _, command := range []string{"profiles", "status", "refresh", "doctor", "uninstall", "drift"} {
+	for _, command := range []string{"modules", "presets", "status", "refresh", "doctor", "uninstall", "drift", "update"} {
 		code, _, stderr := runCLI(t, []string{command, "unexpected-argument"}, env, assets)
 		if code == 0 || !strings.Contains(stderr, "does not accept positional arguments") {
 			t.Fatalf("%s accepted unexpected positional argument: code=%d stderr=%q", command, code, stderr)
 		}
 	}
-
 	if code, _, stderr := runCLI(t, []string{"install", "--config-dir"}, env, assets); code == 0 || !strings.Contains(stderr, "requires a value") {
 		t.Fatalf("missing option value was not rejected: code=%d stderr=%q", code, stderr)
 	}
@@ -272,67 +369,48 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 		t.Fatalf("conflicting doctor schema flags were not rejected: code=%d stderr=%q", code, stderr)
 	}
 	if code, _, _ := runCLI(t, []string{"build"}, env, assets); code == 0 {
-		t.Fatal("build without a profile should fail")
+		t.Fatal("build without modules/presets should fail")
+	}
+	if code, _, _ := runCLI(t, []string{"diff", "missing"}, env, assets); code == 0 {
+		t.Fatal("diff with unknown name should fail")
 	}
 }
 
-func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
+func TestCustomModulesPresetsDiffValidateCLI(t *testing.T) {
 	root, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
-	writeFile := func(relative, content string) string {
-		t.Helper()
-		path := filepath.Join(root, filepath.FromSlash(relative))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	writeFile("config/opencode-kit/components/extra/component.json", `{"name":"extra","description":"extra"}`)
-	writeFile("config/opencode-kit/components/extra/config.json", `{"extra":true}`)
-	writeFile("config/opencode-kit/profiles/custom/profile.json", `{"name":"custom","components":["extra"]}`)
-	overlay := writeFile("overlay.jsonc", `{"model":"cli-overlay-model"}`)
+	writeCLIFile(t, root, "config/opencode-kit/modules/extra/module.json", `{"name":"extra","description":"extra"}`)
+	writeCLIFile(t, root, "config/opencode-kit/modules/extra/config.json", `{"extra":true}`)
+	writeCLIFile(t, root, "config/opencode-kit/presets/custom.json", `{"name":"custom","modules":["extra"]}`)
 
-	code, out, stderr := runCLI(t, []string{"profiles", "--json"}, env, assets)
-	if code != 0 {
-		t.Fatalf("profiles failed: %s %s", out, stderr)
+	code, out, stderr := runCLI(t, []string{"modules", "--json"}, env, assets)
+	if code != 0 || !strings.Contains(out, `"extra"`) {
+		t.Fatalf("modules failed: %s %s", out, stderr)
 	}
-	if !strings.Contains(out, `"custom"`) {
-		t.Fatalf("custom profile missing from profiles output: %s", out)
+	code, out, stderr = runCLI(t, []string{"presets", "--json"}, env, assets)
+	if code != 0 || !strings.Contains(out, `"custom"`) {
+		t.Fatalf("presets failed: %s %s", out, stderr)
 	}
-
-	code, out, stderr = runCLI(t, []string{"build", "custom", "--overlay", overlay}, env, assets)
-	if code != 0 {
+	code, out, stderr = runCLI(t, []string{"build", "custom"}, env, assets)
+	if code != 0 || !strings.Contains(out, `"extra": true`) {
 		t.Fatalf("build custom failed: %s %s", out, stderr)
 	}
-	var built map[string]any
-	if err := json.Unmarshal([]byte(out), &built); err != nil {
-		t.Fatal(err)
-	}
-	if built["model"] != "cli-overlay-model" {
-		t.Fatalf("overlay not applied: %#v", built)
-	}
-
-	code, out, stderr = runCLI(t, []string{"install", "custom", "--overlay", overlay}, env, assets)
+	code, out, stderr = runCLI(t, []string{"install", "custom"}, env, assets)
 	if code != 0 {
 		t.Fatalf("install custom failed: %s %s", out, stderr)
 	}
-	code, out, stderr = runCLI(t, []string{"doctor"}, env, assets)
-	if code != 0 {
+	if code, out, stderr := runCLI(t, []string{"doctor"}, env, assets); code != 0 {
 		t.Fatalf("doctor failed: %s %s", out, stderr)
 	}
-
 	code, out, _ = runCLI(t, []string{"diff"}, env, assets)
 	if code != 0 || !strings.Contains(out, "No differences.") {
 		t.Fatalf("unexpected same diff: %d %s", code, out)
 	}
-	code, out, _ = runCLI(t, []string{"diff", "default", "--exit-code"}, env, assets)
-	if code != 1 || !strings.Contains(out, "Diff: current custom -> target default") {
+	code, out, _ = runCLI(t, []string{"diff", "starter", "--exit-code"}, env, assets)
+	if code != 1 || !strings.Contains(out, "Diff: current extra -> target safety, agents, skill-overrides") {
 		t.Fatalf("unexpected exit-code diff: %d %s", code, out)
 	}
-	code, out, _ = runCLI(t, []string{"diff", "default", "--json"}, env, assets)
+	code, out, _ = runCLI(t, []string{"diff", "starter", "--json"}, env, assets)
 	if code != 0 {
 		t.Fatalf("json diff failed: %d %s", code, out)
 	}
@@ -340,13 +418,16 @@ func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &diffResult); err != nil || diffResult["hasDifferences"] != true {
 		t.Fatalf("unexpected json diff: %s %v", out, err)
 	}
+	if _, ok := diffResult["currentModules"]; !ok {
+		t.Fatalf("missing currentModules in json diff: %s", out)
+	}
 
-	configPath := writeFile("standalone.jsonc", `{"model":"x"}`)
+	configPath := writeCLIFile(t, root, "standalone.jsonc", `{"model":"x"}`)
 	code, out, _ = runCLI(t, []string{"validate", configPath}, env, assets)
 	if code != 0 || !strings.Contains(out, "ok") {
 		t.Fatalf("validate file failed: %d %s", code, out)
 	}
-	badPath := writeFile("bad.json", `{invalid`)
+	badPath := writeCLIFile(t, root, "bad.json", `{invalid`)
 	code, out, _ = runCLI(t, []string{"validate", badPath, "--json"}, env, assets)
 	if code != 1 {
 		t.Fatalf("validate invalid exit = %d: %s", code, out)
@@ -354,9 +435,6 @@ func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
 	var validationResult map[string]any
 	if err := json.Unmarshal([]byte(out), &validationResult); err != nil || validationResult["ok"] != false {
 		t.Fatalf("unexpected validation json: %s %v", out, err)
-	}
-	if code, _, _ := runCLI(t, []string{"diff", "one", "two"}, env, assets); code == 0 {
-		t.Fatal("diff with two profiles should fail")
 	}
 	if code, _, _ := runCLI(t, []string{"validate"}, env, assets); code == 0 {
 		t.Fatal("validate without path should fail")
@@ -366,7 +444,7 @@ func TestCustomAssetsOverlayDiffValidateCLI(t *testing.T) {
 func TestDoctorFixAndUninstallPurgeCLI(t *testing.T) {
 	root, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
-	if code, out, stderr := runCLI(t, []string{"install", "default"}, env, assets); code != 0 {
+	if code, out, stderr := runCLI(t, []string{"install", "starter"}, env, assets); code != 0 {
 		t.Fatalf("install failed: %d %s %s", code, out, stderr)
 	}
 	agentsLink := filepath.Join(root, "config", "opencode", "AGENTS.md")
@@ -408,14 +486,14 @@ func TestDoctorFixAndUninstallPurgeCLI(t *testing.T) {
 
 	dataDir := filepath.Join(root, "data", "opencode-kit")
 	code, out, stderr = runCLI(t, []string{"uninstall", "--purge", "--dry-run"}, env, assets)
-	if code != 0 || !strings.Contains(out, "Would remove managed profile data") {
+	if code != 0 || !strings.Contains(out, "Would remove managed module data") {
 		t.Fatalf("unexpected purge dry-run: %d %s %s", code, out, stderr)
 	}
 	if _, err := os.Stat(dataDir); err != nil {
 		t.Fatal("purge dry-run removed managed data")
 	}
 	code, out, stderr = runCLI(t, []string{"uninstall", "--purge"}, env, assets)
-	if code != 0 || !strings.Contains(out, "Removed managed profile data") {
+	if code != 0 || !strings.Contains(out, "Removed managed module data") {
 		t.Fatalf("unexpected purge: %d %s %s", code, out, stderr)
 	}
 	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
@@ -427,10 +505,10 @@ func TestCompletionCLI(t *testing.T) {
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
 	cases := map[string][]string{
-		"bash":       {"complete -F _opencode_kit opencode-kit", "--fix", "--purge", "completion"},
-		"zsh":        {"#compdef opencode-kit", "_opencode_kit", "--fix", "completion"},
-		"fish":       {"complete -c opencode-kit", "-l fix", "-l purge", "completion"},
-		"powershell": {"Register-ArgumentCompleter", "'doctor'", "'--fix'", "'--purge'", "'completion'"},
+		"bash":       {"complete -F _opencode_kit opencode-kit", "modules", "presets", "--fix", "--purge", "completion"},
+		"zsh":        {"#compdef opencode-kit", "_opencode_kit", "modules", "presets", "--fix", "completion"},
+		"fish":       {"complete -c opencode-kit", "modules", "presets", "-l fix", "-l purge", "completion"},
+		"powershell": {"Register-ArgumentCompleter", "'modules'", "'presets'", "'doctor'", "'--fix'", "'--purge'", "'completion'"},
 	}
 	for shell, expected := range cases {
 		code, out, stderr := runCLI(t, []string{"completion", shell}, env, assets)

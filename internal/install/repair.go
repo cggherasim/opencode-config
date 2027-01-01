@@ -12,7 +12,7 @@ type RepairOptions struct {
 	ConfigDir   string
 	Env         Env
 	Assets      fs.FS
-	AssetsDir   string
+	UserDir     string
 	Schema      *schema.LoadedSchema
 	SchemaLabel string
 	DryRun      bool
@@ -39,37 +39,37 @@ func doctorNeedsRepair(result DoctorResult) bool {
 	return false
 }
 
-// RepairProfile runs doctor checks and, when the installation has repairable
+// Repair runs doctor checks and, when the installation has repairable
 // issues, safely re-renders the managed tree and relinks owned entries without
 // forcing over non-owned paths.
-func RepairProfile(options RepairOptions) (RepairResult, error) {
+func Repair(options RepairOptions) (RepairResult, error) {
 	doctorOptions := DoctorOptions{
 		ConfigDir:   options.ConfigDir,
 		Env:         options.Env,
 		Assets:      options.Assets,
-		AssetsDir:   options.AssetsDir,
+		UserDir:     options.UserDir,
 		Schema:      options.Schema,
 		SchemaLabel: options.SchemaLabel,
 	}
-	initial, err := DoctorProfile(doctorOptions)
+	initial, err := Doctor(doctorOptions)
 	if err != nil {
 		return RepairResult{}, err
 	}
 	if initial.OK || !doctorNeedsRepair(initial) {
 		return RepairResult{DryRun: options.DryRun, Doctor: initial}, nil
 	}
-	refresh, err := RefreshProfile(RefreshOptions{
+	refresh, err := Refresh(RefreshOptions{
 		DryRun:    options.DryRun,
 		ConfigDir: options.ConfigDir,
 		Assets:    options.Assets,
-		AssetsDir: options.AssetsDir,
+		UserDir:   options.UserDir,
 		Env:       options.Env,
 		Version:   options.Version,
 	})
 	if err != nil {
 		return RepairResult{}, fmt.Errorf("repair failed: %w", err)
 	}
-	final, err := DoctorProfile(doctorOptions)
+	final, err := Doctor(doctorOptions)
 	if err != nil {
 		return RepairResult{}, err
 	}

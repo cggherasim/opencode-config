@@ -1,0 +1,4 @@
+{
+  "name": "playwright-mcp",
+  "description": "Playwright local MCP server for browser automation."
+}

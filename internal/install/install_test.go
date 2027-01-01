@@ -52,9 +52,9 @@ func setup(t *testing.T) (string, Env, Paths) {
 	return root, env, paths
 }
 
-func optionsFor(t *testing.T, env Env, profile string) InstallOptions {
+func optionsFor(t *testing.T, env Env, names ...string) InstallOptions {
 	t.Helper()
-	return InstallOptions{Profile: profile, Assets: os.DirFS(repoRoot(t)), Env: env, Version: "0.1.0"}
+	return InstallOptions{Names: names, Assets: os.DirFS(repoRoot(t)), Env: env, Version: "0.4.0"}
 }
 
 func loadedSchemaForTest(doc any) *schema.LoadedSchema {
@@ -82,10 +82,33 @@ func fakeOpencode(t *testing.T, root string, env Env, exitCode int) (Env, string
 	return fakeEnv, logPath
 }
 
+func writeInstallTestFile(t *testing.T, root, relative, content string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(relative))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readStateForTest(t *testing.T, paths Paths) State {
+	t.Helper()
+	data, err := os.ReadFile(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state State
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
 func TestFreshInstallAndDoctor(t *testing.T) {
 	_, env, paths := setup(t)
-	options := optionsFor(t, env, "default")
-	result, err := InstallProfile(options)
+	result, err := Install(optionsFor(t, env, "starter"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,22 +125,23 @@ func TestFreshInstallAndDoctor(t *testing.T) {
 			t.Fatalf("%s is not a symlink", target)
 		}
 		link, _ := os.Readlink(target)
-		if link != filepath.Join(paths.ProfilesDir, "default", entry) {
+		if link != filepath.Join(paths.ManagedDir, entry) {
 			t.Fatalf("%s -> %s", target, link)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "commands")); !os.IsNotExist(err) {
-		t.Fatal("default profile should not link commands")
+		t.Fatal("starter should not link commands")
 	}
-	if _, err := os.Stat(paths.StateFile); err != nil {
-		t.Fatal(err)
+	state := readStateForTest(t, paths)
+	if state.Version != 2 || !reflect.DeepEqual(state.Modules, []string{"safety", "agents", "skill-overrides"}) {
+		t.Fatalf("unexpected state: %#v", state)
 	}
 
-	status, err := StatusProfile(env, "")
+	status, err := Status(env, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !status.Installed || status.Profile != "default" || len(status.Issues) != 0 {
+	if !status.Installed || !reflect.DeepEqual(status.Modules, state.Modules) || len(status.Issues) != 0 {
 		t.Fatalf("unexpected status: %#v", status)
 	}
 	for _, entry := range status.Entries {
@@ -125,44 +149,32 @@ func TestFreshInstallAndDoctor(t *testing.T) {
 			t.Fatalf("entry not ok: %#v", entry)
 		}
 	}
-	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !doctor.OK {
-		t.Fatalf("doctor failed: %#v", doctor.Checks)
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("doctor failed: %#v %v", doctor.Checks, err)
 	}
 }
 
-func TestReinstallAndProfileSwitching(t *testing.T) {
+func TestReinstallAndModuleSwitching(t *testing.T) {
 	_, env, paths := setup(t)
-	options := optionsFor(t, env, "default")
-	if _, err := InstallProfile(options); err != nil {
+	options := optionsFor(t, env, "starter")
+	if _, err := Install(options); err != nil {
 		t.Fatal(err)
 	}
-	firstStateData, _ := os.ReadFile(paths.StateFile)
-	var first State
-	if err := json.Unmarshal(firstStateData, &first); err != nil {
-		t.Fatal(err)
-	}
-	rerun, err := InstallProfile(options)
+	first := readStateForTest(t, paths)
+	rerun, err := Install(options)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(strings.Join(rerun.Messages, "\n"), "already installed and up to date") {
 		t.Fatalf("expected idempotent message: %v", rerun.Messages)
 	}
-	secondStateData, _ := os.ReadFile(paths.StateFile)
-	var second State
-	if err := json.Unmarshal(secondStateData, &second); err != nil {
-		t.Fatal(err)
-	}
+	second := readStateForTest(t, paths)
 	if second.InstalledAt != first.InstalledAt {
 		t.Fatal("installedAt should be preserved")
 	}
 
-	maintainerOptions := optionsFor(t, env, "maintainer")
-	if _, err := InstallProfile(maintainerOptions); err != nil {
+	if _, err := Install(optionsFor(t, env, "opencode-go", "playwright")); err != nil {
 		t.Fatal(err)
 	}
 	configData, err := os.ReadFile(filepath.Join(paths.ConfigDir, "opencode.json"))
@@ -173,38 +185,61 @@ func TestReinstallAndProfileSwitching(t *testing.T) {
 	if err := json.Unmarshal(configData, &actual); err != nil {
 		t.Fatal(err)
 	}
-	fixtureData, _ := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "maintainer-config.json"))
+	fixtureData, _ := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "reference-config.json"))
 	if err := json.Unmarshal(fixtureData, &expected); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(actual, expected) {
-		t.Fatal("maintainer config differs from reference fixture")
+		t.Fatal("opencode-go + playwright config differs from reference fixture")
 	}
 	if info, err := os.Lstat(filepath.Join(paths.ConfigDir, "commands")); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("commands link missing: %v", err)
 	}
-	status, err := StatusProfile(env, "")
-	if err != nil || status.Profile != "maintainer" {
-		t.Fatalf("unexpected status: %#v %v", status, err)
+	status, err := Status(env, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantModules := []string{"safety", "agents", "skill-overrides", "security-commands", "workflow-commands", "opencode-go-models", "playwright-mcp"}
+	if !reflect.DeepEqual(status.Modules, wantModules) {
+		t.Fatalf("status modules = %v, want %v", status.Modules, wantModules)
 	}
 
-	if _, err := InstallProfile(options); err != nil {
+	if _, err := Install(options); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "commands")); !os.IsNotExist(err) {
-		t.Fatal("commands link should be removed when switching back to default")
+		t.Fatal("commands link should be removed when switching back to starter")
 	}
-	status, _ = StatusProfile(env, "")
-	if status.Profile != "default" {
-		t.Fatalf("profile = %s", status.Profile)
+	status, _ = Status(env, "")
+	if !reflect.DeepEqual(status.Modules, []string{"safety", "agents", "skill-overrides"}) {
+		t.Fatalf("modules = %v", status.Modules)
+	}
+}
+
+func TestPresetExpansionDeduplicatesInOrder(t *testing.T) {
+	_, env, paths := setup(t)
+	if _, err := Install(optionsFor(t, env, "blood", "opencode-go", "playwright")); err != nil {
+		t.Fatal(err)
+	}
+	state := readStateForTest(t, paths)
+	want := []string{
+		"safety", "agents", "skill-overrides", "security-commands", "workflow-commands",
+		"blood-skill", "opencode-go-models", "playwright-mcp",
+	}
+	if !reflect.DeepEqual(state.Modules, want) {
+		t.Fatalf("modules = %v, want %v", state.Modules, want)
+	}
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
+	if err != nil || !doctor.OK {
+		t.Fatalf("doctor failed: %#v %v", doctor.Checks, err)
 	}
 }
 
 func TestDryRunConflictsAndForce(t *testing.T) {
 	_, env, paths := setup(t)
-	dryOptions := optionsFor(t, env, "default")
+	dryOptions := optionsFor(t, env, "starter")
 	dryOptions.DryRun = true
-	dry, err := InstallProfile(dryOptions)
+	dry, err := Install(dryOptions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +261,7 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 	if err := os.Symlink("/etc/hosts", filepath.Join(paths.ConfigDir, "opencode.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err == nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err == nil {
 		t.Fatal("expected conflict error")
 	}
 	content, _ := os.ReadFile(filepath.Join(paths.ConfigDir, "AGENTS.md"))
@@ -237,9 +272,9 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 		t.Fatal("conflict modified foreign symlink")
 	}
 
-	forceOptions := optionsFor(t, env, "default")
+	forceOptions := optionsFor(t, env, "starter")
 	forceOptions.Force = true
-	if _, err := InstallProfile(forceOptions); err != nil {
+	if _, err := Install(forceOptions); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -274,10 +309,10 @@ func TestDryRunConflictsAndForce(t *testing.T) {
 
 func TestUninstallOwnership(t *testing.T) {
 	_, env, paths := setup(t)
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
-	dryMessages, removed, err := UninstallProfile(UninstallOptions{Env: env, DryRun: true})
+	dryMessages, removed, err := Uninstall(UninstallOptions{Env: env, DryRun: true})
 	if err != nil || removed != 4 || !strings.Contains(strings.Join(dryMessages, "\n"), "Would remove") {
 		t.Fatalf("unexpected dry uninstall: %v %d %v", dryMessages, removed, err)
 	}
@@ -290,7 +325,7 @@ func TestUninstallOwnership(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(paths.ConfigDir, "AGENTS.md"), []byte("user file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	messages, _, err := UninstallProfile(UninstallOptions{Env: env})
+	messages, _, err := Uninstall(UninstallOptions{Env: env})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,10 +344,10 @@ func TestUninstallOwnership(t *testing.T) {
 	if _, err := os.Stat(paths.StateFile); !os.IsNotExist(err) {
 		t.Fatal("state file still exists")
 	}
-	if _, err := os.Stat(filepath.Join(paths.ProfilesDir, "default")); err != nil {
-		t.Fatal("managed profile data should remain")
+	if _, err := os.Stat(paths.ManagedDir); err != nil {
+		t.Fatal("managed module data should remain")
 	}
-	status, _ := StatusProfile(env, "")
+	status, _ := Status(env, "")
 	if status.Installed {
 		t.Fatal("status should report not installed")
 	}
@@ -320,16 +355,16 @@ func TestUninstallOwnership(t *testing.T) {
 
 func TestRefresh(t *testing.T) {
 	_, env, paths := setup(t)
-	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.1.0"}); err == nil {
+	if _, err := Refresh(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.4.0"}); err == nil {
 		t.Fatal("expected refresh without state to fail")
 	}
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.1.0"}); err != nil {
+	if _, err := Refresh(RefreshOptions{Env: env, Assets: os.DirFS(repoRoot(t)), Version: "0.4.0"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
@@ -340,9 +375,9 @@ func TestRefresh(t *testing.T) {
 func TestRestartService(t *testing.T) {
 	root, env, _ := setup(t)
 	fakeEnv, logPath := fakeOpencode(t, root, env, 0)
-	options := optionsFor(t, fakeEnv, "default")
+	options := optionsFor(t, fakeEnv, "starter")
 	options.RestartService = true
-	result, err := InstallProfile(options)
+	result, err := Install(options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,10 +389,10 @@ func TestRestartService(t *testing.T) {
 		t.Fatalf("unexpected log: %q %v", logData, err)
 	}
 
-	dryOps := optionsFor(t, fakeEnv, "default")
+	dryOps := optionsFor(t, fakeEnv, "starter")
 	dryOps.DryRun = true
 	dryOps.RestartService = true
-	dry, err := InstallProfile(dryOps)
+	dry, err := Install(dryOps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,9 +402,9 @@ func TestRestartService(t *testing.T) {
 
 	failRoot, failBase, _ := setup(t)
 	failEnv, _ := fakeOpencode(t, failRoot, failBase, 1)
-	failOps := optionsFor(t, failEnv, "default")
+	failOps := optionsFor(t, failEnv, "starter")
 	failOps.RestartService = true
-	if _, err := InstallProfile(failOps); err == nil || !strings.Contains(err.Error(), "opencode service restart failed") {
+	if _, err := Install(failOps); err == nil || !strings.Contains(err.Error(), "opencode service restart failed") {
 		t.Fatalf("expected restart failure, got %v", err)
 	}
 
@@ -379,9 +414,9 @@ func TestRestartService(t *testing.T) {
 		t.Fatal(err)
 	}
 	missingBase["PATH"] = emptyBin
-	missingOps := optionsFor(t, missingBase, "default")
+	missingOps := optionsFor(t, missingBase, "starter")
 	missingOps.RestartService = true
-	missing, err := InstallProfile(missingOps)
+	missing, err := Install(missingOps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,38 +427,35 @@ func TestRestartService(t *testing.T) {
 
 func TestDoctorSchemaAndBrokenState(t *testing.T) {
 	_, env, paths := setup(t)
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
 	validSchema := loadedSchemaForTest(map[string]any{"type": "object"})
-	okDoctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t), Schema: validSchema, SchemaLabel: "fixture"})
+	okDoctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t), Schema: validSchema, SchemaLabel: "fixture"})
 	if err != nil || !okDoctor.OK {
 		t.Fatalf("expected doctor ok: %#v %v", okDoctor, err)
 	}
 	failSchema := loadedSchemaForTest(map[string]any{"type": "object", "required": []any{"definitelyMissing"}})
-	failDoctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t), Schema: failSchema, SchemaLabel: "fixture"})
+	failDoctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t), Schema: failSchema, SchemaLabel: "fixture"})
 	if err != nil || failDoctor.OK {
 		t.Fatalf("expected schema failure: %#v %v", failDoctor, err)
 	}
 	if err := os.Remove(filepath.Join(paths.ConfigDir, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	broken, _ := StatusProfile(env, "")
+	broken, _ := Status(env, "")
 	if len(broken.Issues) == 0 {
 		t.Fatal("expected status issue")
 	}
-	doctor, _ := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, _ := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if doctor.OK {
 		t.Fatal("expected doctor failure")
 	}
-	source := filepath.Join(paths.ProfilesDir, "default", "opencode.json")
-	if err := os.Chmod(source, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	source := filepath.Join(paths.ManagedDir, "opencode.json")
 	if err := os.WriteFile(source, []byte("{ invalid"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doctor, _ = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, _ = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if doctor.OK {
 		t.Fatal("expected invalid JSON doctor failure")
 	}
@@ -438,16 +470,16 @@ func TestDoctorSchemaAndBrokenState(t *testing.T) {
 	}
 }
 
-func TestDoctorDetectsManagedDriftAndUnknownProfile(t *testing.T) {
+func TestDoctorDetectsManagedDriftAndUnknownModule(t *testing.T) {
 	_, env, paths := setup(t)
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
-	managedFile := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	managedFile := filepath.Join(paths.ManagedDir, "AGENTS.md")
 	if err := os.WriteFile(managedFile, []byte("modified\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || doctor.OK {
 		t.Fatalf("expected managed content failure: %#v %v", doctor, err)
 	}
@@ -461,7 +493,6 @@ func TestDoctorDetectsManagedDriftAndUnknownProfile(t *testing.T) {
 		t.Fatalf("managed content check missing: %#v", doctor.Checks)
 	}
 
-	// Rewrite state to reference a profile no longer shipped by the binary.
 	stateData, err := os.ReadFile(paths.StateFile)
 	if err != nil {
 		t.Fatal(err)
@@ -470,7 +501,7 @@ func TestDoctorDetectsManagedDriftAndUnknownProfile(t *testing.T) {
 	if err := json.Unmarshal(stateData, &state); err != nil {
 		t.Fatal(err)
 	}
-	state.Profile = "legacy-unknown"
+	state.Modules = []string{"legacy-unknown"}
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
@@ -478,18 +509,18 @@ func TestDoctorDetectsManagedDriftAndUnknownProfile(t *testing.T) {
 	if err := os.WriteFile(paths.StateFile, encoded, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || doctor.OK {
-		t.Fatalf("expected unknown profile failure: %#v %v", doctor, err)
+		t.Fatalf("expected unknown module failure: %#v %v", doctor, err)
 	}
-	foundProfile := false
+	foundModules := false
 	for _, check := range doctor.Checks {
-		if check.Name == "profile" && !check.OK {
-			foundProfile = true
+		if check.Name == "modules" && !check.OK {
+			foundModules = true
 		}
 	}
-	if !foundProfile {
-		t.Fatalf("profile check missing: %#v", doctor.Checks)
+	if !foundModules {
+		t.Fatalf("modules check missing: %#v", doctor.Checks)
 	}
 }
 
@@ -497,9 +528,11 @@ func TestMalformedStateRejected(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		content string
+		want    string
 	}{
-		{name: "invalid JSON", content: "{ invalid"},
-		{name: "missing required fields", content: `{"version":1}`},
+		{name: "invalid JSON", content: "{ invalid", want: "invalid state file"},
+		{name: "missing required fields", content: `{"version":2}`, want: "missing required fields"},
+		{name: "legacy version 1", content: `{"version":1,"profile":"default","outputDir":"/tmp/x","links":{}}`, want: "legacy profile state"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, env, paths := setup(t)
@@ -509,56 +542,35 @@ func TestMalformedStateRejected(t *testing.T) {
 			if err := os.WriteFile(paths.StateFile, []byte(tc.content), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := StatusProfile(env, ""); err == nil {
-				t.Fatal("expected status error")
+			if _, err := Status(env, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected status error containing %q, got %v", tc.want, err)
 			}
-			if _, err := InstallProfile(optionsFor(t, env, "default")); err == nil {
+			if _, err := Install(optionsFor(t, env, "starter")); err == nil {
 				t.Fatal("expected install error")
 			}
 		})
 	}
 }
 
-func writeInstallTestFile(t *testing.T, root, relative, content string) {
-	t.Helper()
-	path := filepath.Join(root, filepath.FromSlash(relative))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestInstallWithCustomAssetsAndOverlays(t *testing.T) {
+func TestInstallWithCustomUserDirectory(t *testing.T) {
 	root, env, paths := setup(t)
-	assetsDir := filepath.Join(root, "user-assets")
-	writeInstallTestFile(t, assetsDir, "components/extra/component.json", `{"name":"extra","description":"extra"}`)
-	writeInstallTestFile(t, assetsDir, "components/extra/config.json", `{"extra":true}`)
-	writeInstallTestFile(t, assetsDir, "components/extra/files/commands/extra.md", "extra command")
-	writeInstallTestFile(t, assetsDir, "profiles/custom/profile.json", `{"name":"custom","extends":"default","components":["extra"]}`)
-	overlay := filepath.Join(root, "overlay.jsonc")
-	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"local-model","extra":{"fromOverlay":true}}`)
+	userDir := filepath.Join(root, "user-content")
+	writeInstallTestFile(t, userDir, "modules/extra/module.json", `{"name":"extra","description":"extra"}`)
+	writeInstallTestFile(t, userDir, "modules/extra/config.json", `{"extra":true}`)
+	writeInstallTestFile(t, userDir, "modules/extra/files/commands/extra.md", "extra command")
+	writeInstallTestFile(t, userDir, "presets/custom.json", `{"name":"custom","modules":["safety","extra"]}`)
 
 	options := optionsFor(t, env, "custom")
-	options.AssetsDir = assetsDir
-	options.Overlays = []string{overlay}
-	if _, err := InstallProfile(options); err != nil {
+	options.UserDir = userDir
+	if _, err := Install(options); err != nil {
 		t.Fatal(err)
 	}
-	stateData, err := os.ReadFile(paths.StateFile)
-	if err != nil {
-		t.Fatal(err)
+	state := readStateForTest(t, paths)
+	if state.UserDir != userDir {
+		t.Fatalf("userDir = %q, want %q", state.UserDir, userDir)
 	}
-	var state State
-	if err := json.Unmarshal(stateData, &state); err != nil {
-		t.Fatal(err)
-	}
-	if state.AssetsDir != assetsDir {
-		t.Fatalf("assetsDir = %q, want %q", state.AssetsDir, assetsDir)
-	}
-	if !reflect.DeepEqual(state.Overlays, []string{overlay}) {
-		t.Fatalf("overlays = %v, want [%s]", state.Overlays, overlay)
+	if !reflect.DeepEqual(state.Modules, []string{"safety", "extra"}) {
+		t.Fatalf("modules = %v", state.Modules)
 	}
 	configData, err := os.ReadFile(filepath.Join(state.OutputDir, "opencode.json"))
 	if err != nil {
@@ -568,106 +580,80 @@ func TestInstallWithCustomAssetsAndOverlays(t *testing.T) {
 	if err := json.Unmarshal(configData, &config); err != nil {
 		t.Fatal(err)
 	}
-	if config["model"] != "local-model" {
-		t.Fatalf("model = %#v", config["model"])
-	}
-	if _, ok := config["extra"]; !ok {
+	if config["extra"] != true {
 		t.Fatalf("extra config missing: %v", config)
 	}
 
-	// Refresh reuses the recorded assets dir and overlays.
-	if _, err := RefreshProfile(RefreshOptions{
-		Env:     env,
-		Assets:  os.DirFS(repoRoot(t)),
-		Version: "0.3.0",
-	}); err != nil {
+	// Refresh reuses the recorded user content directory.
+	if _, err := Refresh(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"}); err != nil {
 		t.Fatal(err)
 	}
-	doctor, err := DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, err := Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || !doctor.OK {
-		t.Fatalf("doctor failed after refresh: %#v %v", doctor, err)
-	}
-	foundOverlayCheck := false
-	for _, check := range doctor.Checks {
-		if check.Name == "overlays" && check.OK {
-			foundOverlayCheck = true
-		}
-	}
-	if !foundOverlayCheck {
-		t.Fatalf("overlays doctor check missing: %#v", doctor.Checks)
+		t.Fatalf("doctor failed after refresh: %#v %v", doctor.Checks, err)
 	}
 
-	// Changing an overlay file creates managed drift until refresh.
-	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"changed-model"}`)
-	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	// Changing a user module creates managed drift until refresh.
+	writeInstallTestFile(t, userDir, "modules/extra/config.json", `{"extra":false}`)
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || doctor.OK {
-		t.Fatalf("doctor should detect overlay drift: %#v %v", doctor, err)
+		t.Fatalf("doctor should detect module drift: %#v %v", doctor, err)
 	}
-	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err != nil {
+	if _, err := Refresh(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"}); err != nil {
 		t.Fatal(err)
 	}
-	doctor, err = DoctorProfile(DoctorOptions{Env: env, Assets: testAssets(t)})
+	doctor, err = Doctor(DoctorOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || !doctor.OK {
-		t.Fatalf("doctor failed after overlay refresh: %#v %v", doctor, err)
+		t.Fatalf("doctor failed after module refresh: %#v %v", doctor.Checks, err)
 	}
 }
 
-func TestInstallUsesDefaultUserAssets(t *testing.T) {
+func TestInstallUsesDefaultUserDirectory(t *testing.T) {
 	root, env, paths := setup(t)
-	userAssets := filepath.Join(root, "config", "opencode-kit")
-	writeInstallTestFile(t, userAssets, "components/extra/component.json", `{"name":"extra","description":"extra"}`)
-	writeInstallTestFile(t, userAssets, "profiles/from-user/profile.json", `{"name":"from-user","components":["extra"]}`)
+	userRoot := filepath.Join(root, "config", "opencode-kit")
+	writeInstallTestFile(t, userRoot, "modules/extra/module.json", `{"name":"extra","description":"extra"}`)
+	writeInstallTestFile(t, userRoot, "presets/from-user.json", `{"name":"from-user","modules":["extra"]}`)
 
-	options := optionsFor(t, env, "from-user")
-	if _, err := InstallProfile(options); err != nil {
+	if _, err := Install(optionsFor(t, env, "from-user")); err != nil {
 		t.Fatal(err)
 	}
-	stateData, err := os.ReadFile(paths.StateFile)
-	if err != nil {
+	state := readStateForTest(t, paths)
+	if state.UserDir != "" {
+		t.Fatalf("default user directory should not be recorded as custom userDir: %q", state.UserDir)
+	}
+	if _, err := os.Stat(filepath.Join(paths.ManagedDir, "opencode.json")); err != nil {
 		t.Fatal(err)
 	}
-	var state State
-	if err := json.Unmarshal(stateData, &state); err != nil {
-		t.Fatal(err)
-	}
-	if state.AssetsDir != "" {
-		t.Fatalf("default user assets should not be recorded as custom assetsDir: %q", state.AssetsDir)
-	}
-	if _, err := os.Stat(filepath.Join(paths.ProfilesDir, "from-user", "opencode.json")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := RefreshProfile(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err != nil {
+	if _, err := Refresh(RefreshOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestDiffProfile(t *testing.T) {
+func TestDiff(t *testing.T) {
 	root, env, paths := setup(t)
-	if _, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)}); err == nil {
+	if _, err := Diff(DiffOptions{Env: env, Assets: testAssets(t)}); err == nil {
 		t.Fatal("expected diff without installation to fail")
 	}
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
-	same, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)})
+	same, err := Diff(DiffOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || same.HasDifferences || same.ConfigChanged || len(same.Files) != 0 {
 		t.Fatalf("expected no differences: %#v %v", same, err)
 	}
 
-	// Active profile resolution differs when a managed file is modified.
-	managedAgents := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	managedAgents := filepath.Join(paths.ManagedDir, "AGENTS.md")
 	if err := os.WriteFile(managedAgents, []byte("modified\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	drifted, err := DiffProfile(DiffOptions{Env: env, Assets: testAssets(t)})
+	drifted, err := Diff(DiffOptions{Env: env, Assets: testAssets(t)})
 	if err != nil || !drifted.HasDifferences || len(drifted.Files) != 1 || drifted.Files[0].Change != "changed" {
 		t.Fatalf("expected changed file diff: %#v %v", drifted, err)
 	}
 
-	// Switch/compare against maintainer profile: commands are added and config changes.
-	other, err := DiffProfile(DiffOptions{Profile: "maintainer", Env: env, Assets: testAssets(t)})
+	other, err := Diff(DiffOptions{Names: []string{"opencode-go"}, Env: env, Assets: testAssets(t)})
 	if err != nil || !other.HasDifferences || !other.ConfigChanged {
-		t.Fatalf("expected maintainer differences: %#v %v", other, err)
+		t.Fatalf("expected opencode-go differences: %#v %v", other, err)
 	}
 	if !strings.Contains(other.ConfigDiff, "--- current/opencode.json") || !strings.Contains(other.ConfigDiff, "+++ target/opencode.json") {
 		t.Fatalf("missing unified diff headers: %s", other.ConfigDiff)
@@ -681,21 +667,26 @@ func TestDiffProfile(t *testing.T) {
 	if !addedCommands {
 		t.Fatalf("expected added command files: %#v", other.Files)
 	}
+	if len(other.Modules) == 0 || len(other.CurrentModules) == 0 {
+		t.Fatalf("expected module metadata in diff result: %#v", other)
+	}
 
-	overlay := filepath.Join(root, "overlay.jsonc")
-	writeInstallTestFile(t, root, "overlay.jsonc", `{"model":"diff-model"}`)
-	overlaid, err := DiffProfile(DiffOptions{Profile: "maintainer", Overlays: []string{overlay}, Env: env, Assets: testAssets(t)})
-	if err != nil || !overlaid.ConfigChanged {
-		t.Fatalf("expected overlay config diff: %#v %v", overlaid, err)
+	// User directory overrides work for target selections.
+	userDir := filepath.Join(root, "user-content")
+	writeInstallTestFile(t, userDir, "modules/local/module.json", `{"name":"local","description":"local"}`)
+	writeInstallTestFile(t, userDir, "modules/local/config.json", `{"model":"diff-model"}`)
+	local, err := Diff(DiffOptions{Names: []string{"local"}, UserDir: userDir, Env: env, Assets: testAssets(t)})
+	if err != nil || !local.ConfigChanged || !reflect.DeepEqual(local.Modules, []string{"local"}) {
+		t.Fatalf("unexpected local diff: %#v %v", local, err)
 	}
 }
 
-func TestRepairProfile(t *testing.T) {
+func TestRepair(t *testing.T) {
 	_, env, paths := setup(t)
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
-	healthy, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	healthy, err := Repair(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"})
 	if err != nil || !healthy.Doctor.OK || healthy.Repaired || len(healthy.Messages) != 0 {
 		t.Fatalf("unexpected healthy repair: %#v %v", healthy, err)
 	}
@@ -704,7 +695,7 @@ func TestRepairProfile(t *testing.T) {
 	if err := os.Remove(agentsLink); err != nil {
 		t.Fatal(err)
 	}
-	dryRun, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), DryRun: true, Version: "0.3.0"})
+	dryRun, err := Repair(RepairOptions{Env: env, Assets: testAssets(t), DryRun: true, Version: "0.4.0"})
 	if err != nil || !dryRun.DryRun || dryRun.Repaired || len(dryRun.Messages) == 0 || dryRun.Doctor.OK {
 		t.Fatalf("unexpected dry-run repair: %#v %v", dryRun, err)
 	}
@@ -712,7 +703,7 @@ func TestRepairProfile(t *testing.T) {
 		t.Fatal("dry-run repair changed filesystem")
 	}
 
-	repaired, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	repaired, err := Repair(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"})
 	if err != nil || !repaired.Repaired || !repaired.Doctor.OK {
 		t.Fatalf("unexpected repair result: %#v %v", repaired, err)
 	}
@@ -720,11 +711,11 @@ func TestRepairProfile(t *testing.T) {
 		t.Fatalf("repair did not restore link: %v", err)
 	}
 
-	managedFile := filepath.Join(paths.ProfilesDir, "default", "AGENTS.md")
+	managedFile := filepath.Join(paths.ManagedDir, "AGENTS.md")
 	if err := os.WriteFile(managedFile, []byte("corrupted\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	repaired, err = RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"})
+	repaired, err = Repair(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"})
 	if err != nil || !repaired.Repaired || !repaired.Doctor.OK {
 		t.Fatalf("unexpected content repair result: %#v %v", repaired, err)
 	}
@@ -734,8 +725,8 @@ func TestRepairProfile(t *testing.T) {
 	}
 
 	schema := loadedSchemaForTest(map[string]any{"type": "object", "required": []any{"definitelyMissing"}})
-	schemaRepair, err := RepairProfile(RepairOptions{
-		Env: env, Assets: testAssets(t), Schema: schema, SchemaLabel: "fixture", Version: "0.3.0",
+	schemaRepair, err := Repair(RepairOptions{
+		Env: env, Assets: testAssets(t), Schema: schema, SchemaLabel: "fixture", Version: "0.4.0",
 	})
 	if err != nil || schemaRepair.Doctor.OK || schemaRepair.Repaired {
 		t.Fatalf("schema-only failure should not be marked repaired: %#v %v", schemaRepair, err)
@@ -747,7 +738,7 @@ func TestRepairProfile(t *testing.T) {
 	if err := os.WriteFile(agentsLink, []byte("user file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RepairProfile(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.3.0"}); err == nil {
+	if _, err := Repair(RepairOptions{Env: env, Assets: testAssets(t), Version: "0.4.0"}); err == nil {
 		t.Fatal("repair should refuse to overwrite a non-owned file")
 	}
 	data, err = os.ReadFile(agentsLink)
@@ -758,37 +749,45 @@ func TestRepairProfile(t *testing.T) {
 
 func TestUninstallPurge(t *testing.T) {
 	root, env, paths := setup(t)
-	if _, err := InstallProfile(optionsFor(t, env, "default")); err != nil {
+	if _, err := Install(optionsFor(t, env, "starter")); err != nil {
 		t.Fatal(err)
 	}
-	userAssets := filepath.Join(root, "config", "opencode-kit")
-	writeInstallTestFile(t, userAssets, "profiles/custom/profile.json", `{"name":"custom"}`)
+	userRoot := filepath.Join(root, "config", "opencode-kit")
+	writeInstallTestFile(t, userRoot, "modules/local/module.json", `{"name":"local","description":"local"}`)
+	writeInstallTestFile(t, userRoot, "presets/local.json", `{"name":"local","modules":["local"]}`)
 
-	dryMessages, _, err := UninstallProfile(UninstallOptions{Env: env, Purge: true, DryRun: true})
-	if err != nil || !strings.Contains(strings.Join(dryMessages, "\n"), "Would remove managed profile data") {
+	dryMessages, _, err := Uninstall(UninstallOptions{Env: env, Purge: true, DryRun: true})
+	if err != nil || !strings.Contains(strings.Join(dryMessages, "\n"), "Would remove managed module data") {
 		t.Fatalf("unexpected purge dry-run: %v %v", dryMessages, err)
 	}
-	if _, err := os.Stat(paths.ProfilesDir); err != nil {
+	if _, err := os.Stat(paths.ManagedDir); err != nil {
 		t.Fatal("purge dry-run removed managed data")
 	}
 	if _, err := os.Stat(paths.StateFile); err != nil {
 		t.Fatal("purge dry-run removed state")
 	}
 
-	messages, _, err := UninstallProfile(UninstallOptions{Env: env, Purge: true})
-	if err != nil || !strings.Contains(strings.Join(messages, "\n"), "Removed managed profile data") {
+	messages, _, err := Uninstall(UninstallOptions{Env: env, Purge: true})
+	if err != nil || !strings.Contains(strings.Join(messages, "\n"), "Removed managed module data") {
 		t.Fatalf("unexpected purge: %v %v", messages, err)
 	}
-	if _, err := os.Stat(paths.ProfilesDir); !os.IsNotExist(err) {
-		t.Fatalf("profiles data still exists: %v", err)
+	if _, err := os.Stat(paths.ManagedDir); !os.IsNotExist(err) {
+		t.Fatalf("managed data still exists: %v", err)
 	}
 	if _, err := os.Stat(paths.DataDir); !os.IsNotExist(err) {
-		t.Fatalf("managed data directory still exists: %v", err)
+		t.Fatalf("data directory still exists: %v", err)
 	}
 	if _, err := os.Stat(paths.StateFile); !os.IsNotExist(err) {
 		t.Fatalf("state file still exists: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(userAssets, "profiles", "custom", "profile.json")); err != nil {
-		t.Fatalf("purge removed user assets: %v", err)
+	if _, err := os.Stat(filepath.Join(userRoot, "modules", "local", "module.json")); err != nil {
+		t.Fatalf("purge removed user content: %v", err)
+	}
+}
+
+func TestInstallRejectsEmptySelection(t *testing.T) {
+	_, env, _ := setup(t)
+	if _, err := Install(InstallOptions{Assets: testAssets(t), Env: env}); err == nil {
+		t.Fatal("expected empty selection error")
 	}
 }

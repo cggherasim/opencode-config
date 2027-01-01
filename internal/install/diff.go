@@ -15,12 +15,11 @@ import (
 )
 
 type DiffOptions struct {
-	Profile   string
+	Names     []string
 	ConfigDir string
 	Env       Env
 	Assets    fs.FS
-	AssetsDir string
-	Overlays  []string
+	UserDir   string
 }
 
 type FileDiff struct {
@@ -31,8 +30,8 @@ type FileDiff struct {
 }
 
 type DiffResult struct {
-	Profile        string     `json:"profile"`
-	CurrentProfile string     `json:"currentProfile,omitempty"`
+	Modules        []string   `json:"modules"`
+	CurrentModules []string   `json:"currentModules,omitempty"`
 	HasDifferences bool       `json:"hasDifferences"`
 	ConfigChanged  bool       `json:"configChanged"`
 	ConfigDiff     string     `json:"configDiff,omitempty"`
@@ -48,10 +47,9 @@ func formatMode(mode fs.FileMode) string {
 	return fmt.Sprintf("%04o", mode.Perm())
 }
 
-// DiffProfile compares the current managed tree against a target profile
-// resolution. With no profile option, the active profile and recorded overlays
-// are compared against the managed tree.
-func DiffProfile(options DiffOptions) (DiffResult, error) {
+// Diff compares the current managed tree against a target module selection.
+// With no names, the active module list and recorded user directory are used.
+func Diff(options DiffOptions) (DiffResult, error) {
 	paths, err := ResolvePaths(options.Env, options.ConfigDir)
 	if err != nil {
 		return DiffResult{}, err
@@ -61,34 +59,25 @@ func DiffProfile(options DiffOptions) (DiffResult, error) {
 		return DiffResult{}, err
 	}
 	if state == nil {
-		return DiffResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install <profile>` first")
+		return DiffResult{}, fmt.Errorf("no opencode-kit installation found; run `opencode-kit install` first")
 	}
 
-	targetProfile := options.Profile
-	if targetProfile == "" {
-		targetProfile = state.Profile
+	userDir := options.UserDir
+	if userDir == "" && len(options.Names) == 0 {
+		userDir = state.UserDir
 	}
-	assetsDir := options.AssetsDir
-	if assetsDir == "" && options.Profile == "" {
-		assetsDir = state.AssetsDir
-	}
-	assetFS, _, err := resolveAssetLayer(options.Assets, options.Env, assetsDir)
+	assetFS, _, err := resolveUserLayer(options.Assets, options.Env, userDir)
 	if err != nil {
 		return DiffResult{}, err
 	}
-	resolved, err := assets.ResolveProfile(assetFS, targetProfile)
-	if err != nil {
-		return DiffResult{}, err
+	targetModules := append([]string{}, state.Modules...)
+	if len(options.Names) > 0 {
+		targetModules, err = assets.ResolveNames(assetFS, options.Names)
+		if err != nil {
+			return DiffResult{}, err
+		}
 	}
-	overlays := options.Overlays
-	if len(overlays) == 0 && options.Profile == "" {
-		overlays = state.Overlays
-	}
-	normalizedOverlays, err := ResolveOverlayPaths(overlays)
-	if err != nil {
-		return DiffResult{}, err
-	}
-	resolved, err = assets.ApplyConfigOverlays(resolved, normalizedOverlays)
+	resolved, err := assets.ResolveModules(assetFS, targetModules)
 	if err != nil {
 		return DiffResult{}, err
 	}
@@ -98,8 +87,8 @@ func DiffProfile(options DiffOptions) (DiffResult, error) {
 	}
 
 	result := DiffResult{
-		Profile:        resolved.Profile,
-		CurrentProfile: state.Profile,
+		Modules:        append([]string{}, resolved.Modules...),
+		CurrentModules: append([]string{}, state.Modules...),
 		Files:          []FileDiff{},
 	}
 

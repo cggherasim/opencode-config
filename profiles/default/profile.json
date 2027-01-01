@@ -1,9 +1,0 @@
-{
-  "name": "default",
-  "description": "Secure OpenCode starter with safe permissions, neutral agents, and adapted skill overrides.",
-  "components": [
-    "safety",
-    "agents",
-    "skills-overrides"
-  ]
-}

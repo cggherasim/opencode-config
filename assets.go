@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Assets contains the built-in components and profiles.
+// Assets contains the built-in modules and presets.
 //
-//go:embed components profiles
+//go:embed modules presets
 var Assets embed.FS
 
 // Version is overridden at release build time via -ldflags. Local builds report

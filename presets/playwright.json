@@ -1,0 +1,12 @@
+{
+  "name": "playwright",
+  "description": "Workflow workspace with Playwright MCP browser automation.",
+  "modules": [
+    "safety",
+    "agents",
+    "skill-overrides",
+    "security-commands",
+    "workflow-commands",
+    "playwright-mcp"
+  ]
+}
