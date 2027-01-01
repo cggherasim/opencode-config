@@ -96,7 +96,10 @@ directory). The background service is restarted by default when running.
 
 Validate state, recorded modules, managed tree contents, owned symlinks, and
 config JSON. The managed tree must match what the current binary renders for the
-recorded module list.
+recorded module list. Also validates all available user modules and presets,
+reports broken preset module references/preset-module name collisions, and
+reports which built-in modules/presets are overridden by user content. Content
+validation runs even when no installation is active.
 
 Options:
 
