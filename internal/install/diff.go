@@ -86,46 +86,59 @@ func Diff(options DiffOptions) (DiffResult, error) {
 		return DiffResult{}, fmt.Errorf("managed output directory is missing: %s", state.OutputDir)
 	}
 
+	configChanged, configDiff, files, err := compareManagedTree(resolved, state.OutputDir)
+	if err != nil {
+		return DiffResult{}, err
+	}
 	result := DiffResult{
 		Modules:        append([]string{}, resolved.Modules...),
 		CurrentModules: append([]string{}, state.Modules...),
-		Files:          []FileDiff{},
+		HasDifferences: configChanged || len(files) > 0,
+		ConfigChanged:  configChanged,
+		ConfigDiff:     configDiff,
+		Files:          files,
 	}
+	return result, nil
+}
 
-	currentConfigData, err := os.ReadFile(filepath.Join(state.OutputDir, "opencode.json"))
+func compareManagedTree(resolved assets.Resolved, outputDir string) (bool, string, []FileDiff, error) {
+	files := []FileDiff{}
+	currentConfigData, err := os.ReadFile(filepath.Join(outputDir, "opencode.json"))
 	if err != nil {
-		return DiffResult{}, err
+		return false, "", nil, err
 	}
-	currentConfigValue, err := jsonc.Parse(currentConfigData, filepath.Join(state.OutputDir, "opencode.json"))
+	currentConfigValue, err := jsonc.Parse(currentConfigData, filepath.Join(outputDir, "opencode.json"))
 	if err != nil {
-		return DiffResult{}, err
+		return false, "", nil, err
 	}
 	targetConfigData, err := jsonc.Stringify(resolved.Config)
 	if err != nil {
-		return DiffResult{}, err
+		return false, "", nil, err
 	}
+	configChanged := false
+	configDiff := ""
 	if !reflect.DeepEqual(currentConfigValue, resolved.Config) {
 		currentObject, ok := currentConfigValue.(map[string]any)
 		if !ok {
-			return DiffResult{}, fmt.Errorf("managed opencode.json is not a JSON object")
+			return false, "", nil, fmt.Errorf("managed opencode.json is not a JSON object")
 		}
 		canonicalCurrent, err := jsonc.Stringify(currentObject)
 		if err != nil {
-			return DiffResult{}, err
+			return false, "", nil, err
 		}
-		result.ConfigChanged = true
-		result.ConfigDiff = unifiedDiff(string(canonicalCurrent), string(targetConfigData), "current/opencode.json", "target/opencode.json")
+		configChanged = true
+		configDiff = unifiedDiff(string(canonicalCurrent), string(targetConfigData), "current/opencode.json", "target/opencode.json")
 	}
 
 	currentFiles := map[string]managedFile{}
-	err = filepath.WalkDir(state.OutputDir, func(path string, entry fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(outputDir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if path == state.OutputDir {
+		if path == outputDir {
 			return nil
 		}
-		relative, err := filepath.Rel(state.OutputDir, path)
+		relative, err := filepath.Rel(outputDir, path)
 		if err != nil {
 			return err
 		}
@@ -157,17 +170,14 @@ func Diff(options DiffOptions) (DiffResult, error) {
 		return nil
 	})
 	if err != nil {
-		return DiffResult{}, err
+		return false, "", nil, err
 	}
 
-	targetFiles := make(map[string]assets.ResolvedFile, len(resolved.Files))
-	for relative, file := range resolved.Files {
-		targetFiles[relative] = file
-	}
+	targetFiles := resolved.Files
 	for relative, targetFile := range targetFiles {
 		currentFile, exists := currentFiles[relative]
 		if !exists {
-			result.Files = append(result.Files, FileDiff{
+			files = append(files, FileDiff{
 				Path:   relative,
 				Change: "added",
 				ModeTo: formatMode(targetFile.Mode),
@@ -180,11 +190,11 @@ func Diff(options DiffOptions) (DiffResult, error) {
 				diff.ModeFrom = formatMode(currentFile.mode)
 				diff.ModeTo = formatMode(targetFile.Mode)
 			}
-			result.Files = append(result.Files, diff)
+			files = append(files, diff)
 			continue
 		}
 		if currentFile.mode != targetFile.Mode.Perm() {
-			result.Files = append(result.Files, FileDiff{
+			files = append(files, FileDiff{
 				Path:     relative,
 				Change:   "mode-changed",
 				ModeFrom: formatMode(currentFile.mode),
@@ -194,18 +204,17 @@ func Diff(options DiffOptions) (DiffResult, error) {
 	}
 	for relative, currentFile := range currentFiles {
 		if _, exists := targetFiles[relative]; !exists {
-			result.Files = append(result.Files, FileDiff{
+			files = append(files, FileDiff{
 				Path:     relative,
 				Change:   "removed",
 				ModeFrom: formatMode(currentFile.mode),
 			})
 		}
 	}
-	sort.Slice(result.Files, func(i, j int) bool {
-		return result.Files[i].Path < result.Files[j].Path
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].Path < files[j].Path
 	})
-	result.HasDifferences = result.ConfigChanged || len(result.Files) > 0
-	return result, nil
+	return configChanged, configDiff, files, nil
 }
 
 type diffOp struct {

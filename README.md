@@ -140,7 +140,12 @@ $XDG_CONFIG_HOME/opencode-kit/modules/<id>/module.json
 ```
 
 A user module directory replaces the built-in module with the same ID as a
-whole unit.
+whole unit. Scaffold a new module with:
+
+```bash
+opencode-kit init module my-module
+opencode-kit init preset my-preset --modules safety,agents,skill-overrides,my-module
+```
 
 ## Presets
 
@@ -210,6 +215,8 @@ opencode-kit build starter --out ./preview
 
 ```text
 opencode-kit install [preset|module...] [--force] [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
+opencode-kit init module <id> [--description TEXT] [--user-dir DIR]
+opencode-kit init preset <id> --modules ID,ID... [--description TEXT] [--user-dir DIR]
 opencode-kit modules [--json] [--user-dir DIR]
 opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
@@ -272,8 +279,9 @@ destination blocks installation. With `--force`, the existing entry is moved to
 a timestamped sibling path such as `AGENTS.md.bak.20261230T153000Z` before the
 new symlink is created.
 
-`--dry-run` validates the plan and prints planned actions without creating or
-modifying any files.
+`--dry-run` validates the plan without creating or modifying files. It prints
+the resolved module list, config/file previews for existing managed trees, link
+actions, and the planned service restart.
 
 ## Health checks
 

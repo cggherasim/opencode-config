@@ -18,7 +18,8 @@ modules.
 Options:
 
 - `--force` — back up and replace conflicting paths.
-- `--dry-run` — print planned actions without writing files.
+- `--dry-run` — print resolved modules, managed-tree config/file previews, link
+  actions, and restart plan without writing files.
 - `--restart-service` — force `opencode service restart` after success.
 - `--no-restart-service` — do not restart the OpenCode background service.
 - `--config-dir DIR` — override the OpenCode config directory.
@@ -42,6 +43,25 @@ Behavior:
   manual restart reminder is printed. An automatic restart failure prints a
   warning instead of failing the install; explicit `--restart-service` still
   reports restart failure as an error.
+
+## `init <module|preset> <id>`
+
+Create a validated scaffold under the user content root
+(`$XDG_CONFIG_HOME/opencode-kit` or `--user-dir`).
+
+```bash
+opencode-kit init module my-module --description "My module"
+opencode-kit init preset my-preset --modules safety,agents,skill-overrides,my-module
+```
+
+Options:
+
+- `--description TEXT` — set description (default: generated)
+- `--modules LIST` — comma-separated module IDs, required for presets
+- `--user-dir DIR` — use a custom user modules/presets root
+
+Refuses to overwrite an existing module or preset and rejects invalid IDs,
+duplicate module entries, and references to unknown modules.
 
 ## `modules`
 

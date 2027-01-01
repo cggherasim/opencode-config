@@ -419,6 +419,22 @@ func buildPlan(paths Paths, resolved assets.Resolved, outputDir string, previous
 	return actions, conflicts, entries
 }
 
+func describeFileDiff(file FileDiff) string {
+	switch file.Change {
+	case "added":
+		return fmt.Sprintf("  + %s (%s)", file.Path, file.ModeTo)
+	case "removed":
+		return fmt.Sprintf("  - %s (%s)", file.Path, file.ModeFrom)
+	case "mode-changed":
+		return fmt.Sprintf("  ~ %s (mode %s -> %s)", file.Path, file.ModeFrom, file.ModeTo)
+	default:
+		if file.ModeFrom != "" || file.ModeTo != "" {
+			return fmt.Sprintf("  ~ %s (changed, mode %s -> %s)", file.Path, file.ModeFrom, file.ModeTo)
+		}
+		return fmt.Sprintf("  ~ %s (changed)", file.Path)
+	}
+}
+
 func describeAction(action planAction, dryRun bool) string {
 	switch action.kind {
 	case actionUnchanged:
@@ -487,24 +503,37 @@ func Install(options InstallOptions) (InstallResult, error) {
 	}
 
 	if options.DryRun {
-		var messages []string
+		messages := []string{fmt.Sprintf("Resolved modules: %s", strings.Join(resolved.Modules, ", "))}
+		hasChanges := false
+		if previous == nil {
+			messages = append(messages, fmt.Sprintf("Would create managed tree in %s (%d files).", outputDir, len(resolved.Files)+1))
+			hasChanges = true
+		} else if previous.OutputDir != outputDir {
+			messages = append(messages, fmt.Sprintf("Would switch managed tree to %s.", outputDir))
+			hasChanges = true
+		} else if info, err := os.Stat(outputDir); err != nil || !info.IsDir() {
+			messages = append(messages, fmt.Sprintf("Would create managed tree in %s (%d files).", outputDir, len(resolved.Files)+1))
+			hasChanges = true
+		} else if configChanged, configDiff, fileDiffs, err := compareManagedTree(resolved, outputDir); err != nil {
+			messages = append(messages, fmt.Sprintf("Would update managed tree in %s.", outputDir))
+			hasChanges = true
+		} else {
+			if configChanged {
+				messages = append(messages, strings.TrimRight(configDiff, "\n"))
+				hasChanges = true
+			}
+			for _, file := range fileDiffs {
+				messages = append(messages, describeFileDiff(file))
+				hasChanges = true
+			}
+		}
 		for _, action := range actions {
 			if message := describeAction(action, true); message != "" {
 				messages = append(messages, message)
+				hasChanges = true
 			}
 		}
-		if previous != nil {
-			contentMatches := false
-			if previous.OutputDir == outputDir {
-				if match, _, err := managedTreeMatches(resolved, outputDir); err == nil && match {
-					contentMatches = true
-				}
-			}
-			if !contentMatches {
-				messages = append(messages, "Would update managed tree for selected modules.")
-			}
-		}
-		if len(messages) == 0 {
+		if !hasChanges {
 			messages = append(messages, "Selected modules are already installed and up to date.")
 		}
 		if err := handleServiceRestart(options.Env, options.RestartService, options.NoRestartService, true, &messages); err != nil {
