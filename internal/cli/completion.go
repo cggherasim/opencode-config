@@ -33,6 +33,11 @@ var completionCommands = []completionCommandSpec{
 		{name: "--config-dir", description: "Use a custom OpenCode config directory", value: true},
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
 	}},
+	{name: "init", description: "Create a user module or preset scaffold", flags: []completionFlagSpec{
+		{name: "--description", description: "Set description", value: true},
+		{name: "--modules", description: "Comma-separated module IDs", value: true},
+		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
+	}},
 	{name: "modules", description: "List available modules", flags: []completionFlagSpec{
 		{name: "--json", description: "Print modules as JSON"},
 		{name: "--user-dir", description: "Use a custom user modules/presets root", value: true},
@@ -97,7 +102,11 @@ var completionCommands = []completionCommandSpec{
 		{name: "--restart-service", description: "Restart the OpenCode background service after updating"},
 		{name: "--json", description: "Print machine-readable JSON"},
 	}},
-	{name: "completion", description: "Generate shell completion scripts", flags: nil},
+	{name: "completion", description: "Generate or install shell completion scripts", flags: []completionFlagSpec{
+		{name: "--install", description: "Install completion to the shell's standard user location"},
+		{name: "--shell", description: "Shell to install completion for", value: true},
+		{name: "--dry-run", description: "Show install path without writing files"},
+	}},
 }
 
 func completionCommandFlags(command completionCommandSpec) []completionFlagSpec {
@@ -293,13 +302,38 @@ func completionScript(shell string) (string, error) {
 }
 
 func runCompletion(args []string, options Options) error {
-	parsed, err := parseFlags(args, map[string]flagType{"help": flagBoolean})
+	parsed, err := parseFlags(args, map[string]flagType{
+		"install": flagBoolean, "shell": flagString, "dry-run": flagBoolean, "help": flagBoolean,
+	})
 	if err != nil {
 		return err
 	}
 	if boolFlag(parsed.flags, "help") {
 		printHelp(options.Stdout, completionHelp)
 		return nil
+	}
+	if boolFlag(parsed.flags, "install") {
+		if len(parsed.positionals) > 1 {
+			return fmt.Errorf("completion --install accepts at most one shell argument")
+		}
+		shell := stringFlag(parsed.flags, "shell")
+		if len(parsed.positionals) == 1 {
+			if shell != "" {
+				return fmt.Errorf("use either --shell or a positional shell, not both")
+			}
+			shell = parsed.positionals[0]
+		}
+		if shell == "" {
+			shell = detectShell(options.Env)
+			if shell == "" {
+				return fmt.Errorf("could not detect shell from SHELL; use --shell bash|zsh|fish|powershell")
+			}
+		}
+		script, err := completionScript(shell)
+		if err != nil {
+			return err
+		}
+		return installCompletion(strings.ToLower(shell), script, options, boolFlag(parsed.flags, "dry-run"))
 	}
 	if len(parsed.positionals) != 1 {
 		return fmt.Errorf("usage: opencode-kit completion <bash|zsh|fish|powershell>")

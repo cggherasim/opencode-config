@@ -18,7 +18,8 @@ modules.
 Options:
 
 - `--force` — back up and replace conflicting paths.
-- `--dry-run` — print planned actions without writing files.
+- `--dry-run` — print resolved modules, managed-tree config/file previews, link
+  actions, and restart plan without writing files.
 - `--restart-service` — force `opencode service restart` after success.
 - `--no-restart-service` — do not restart the OpenCode background service.
 - `--config-dir DIR` — override the OpenCode config directory.
@@ -42,6 +43,25 @@ Behavior:
   manual restart reminder is printed. An automatic restart failure prints a
   warning instead of failing the install; explicit `--restart-service` still
   reports restart failure as an error.
+
+## `init <module|preset> <id>`
+
+Create a validated scaffold under the user content root
+(`$XDG_CONFIG_HOME/opencode-kit` or `--user-dir`).
+
+```bash
+opencode-kit init module my-module --description "My module"
+opencode-kit init preset my-preset --modules safety,agents,skill-overrides,my-module
+```
+
+Options:
+
+- `--description TEXT` — set description (default: generated)
+- `--modules LIST` — comma-separated module IDs, required for presets
+- `--user-dir DIR` — use a custom user modules/presets root
+
+Refuses to overwrite an existing module or preset and rejects invalid IDs,
+duplicate module entries, and references to unknown modules.
 
 ## `modules`
 
@@ -85,7 +105,10 @@ directory). The background service is restarted by default when running.
 
 Validate state, recorded modules, managed tree contents, owned symlinks, and
 config JSON. The managed tree must match what the current binary renders for the
-recorded module list.
+recorded module list. Also validates all available user modules and presets,
+reports broken preset module references/preset-module name collisions, and
+reports which built-in modules/presets are overridden by user content. Content
+validation runs even when no installation is active.
 
 Options:
 
@@ -150,6 +173,31 @@ Options:
 ## `completion SHELL`
 
 Print a shell completion script for `bash`, `zsh`, `fish`, or `powershell`.
+
+### Install completion
+
+```bash
+opencode-kit completion --install
+opencode-kit completion --install --shell fish
+opencode-kit completion --install --shell bash --dry-run
+```
+
+Options:
+
+- `--install` — write the completion file to the shell's standard user location.
+- `--shell SHELL` — select the shell when it cannot be detected from `$SHELL`.
+- `--dry-run` — print the destination and configuration instructions without
+  writing files.
+
+Install locations:
+
+- Bash: `$XDG_DATA_HOME/bash-completion/completions/opencode-kit`
+- Zsh: `~/.zsh/completions/_opencode-kit` (prints `fpath` instructions)
+- Fish: `$XDG_CONFIG_HOME/fish/completions/opencode-kit.fish`
+- PowerShell: `$XDG_DATA_HOME/opencode-kit/completions/opencode-kit.ps1` (prints a `$PROFILE` dot-source instruction)
+
+Existing files with identical content report up to date; existing files are
+replaced atomically when the generated script differs.
 
 ## `update`
 
