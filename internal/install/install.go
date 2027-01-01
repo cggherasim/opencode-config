@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -117,6 +118,24 @@ func uniqueBackupPath(target string) string {
 		}
 		candidate = fmt.Sprintf("%s.%d", base, index)
 	}
+}
+
+func createSymlink(source, target string) error {
+	if err := os.Symlink(source, target); err != nil {
+		if runtime.GOOS == "windows" {
+			return fmt.Errorf("create symlink %s -> %s: %w (Windows requires Developer Mode or administrator privileges for symlinks)", target, source, err)
+		}
+		return err
+	}
+	return nil
+}
+
+func modePermMatches(actual, expected fs.FileMode) bool {
+	if runtime.GOOS == "windows" {
+		// Windows file modes do not represent POSIX permission bits.
+		return true
+	}
+	return actual.Perm() == expected.Perm()
 }
 
 func readState(stateFile string) (*State, error) {
@@ -613,21 +632,21 @@ func Install(options InstallOptions) (InstallResult, error) {
 			if message := describeAction(action, false); message != "" {
 				messages = append(messages, message)
 			}
-			if err := os.Symlink(action.source, action.target); err != nil {
+			if err := createSymlink(action.source, action.target); err != nil {
 				return InstallResult{}, err
 			}
 		case actionReplaceOwned:
 			if err := os.Remove(action.target); err != nil {
 				return InstallResult{}, err
 			}
-			if err := os.Symlink(action.source, action.target); err != nil {
+			if err := createSymlink(action.source, action.target); err != nil {
 				return InstallResult{}, err
 			}
 			if message := describeAction(action, false); message != "" {
 				messages = append(messages, message)
 			}
 		case actionLink:
-			if err := os.Symlink(action.source, action.target); err != nil {
+			if err := createSymlink(action.source, action.target); err != nil {
 				return InstallResult{}, err
 			}
 			if message := describeAction(action, false); message != "" {
@@ -913,7 +932,7 @@ func managedTreeMatches(resolved assets.Resolved, outputDir string) (bool, strin
 		if err != nil {
 			return err
 		}
-		if info.Mode().Perm() != expected.Mode.Perm() {
+		if !modePermMatches(info.Mode(), expected.Mode) {
 			mismatch = fmt.Sprintf("file mode differs from current modules output: %s", display)
 			return nil
 		}

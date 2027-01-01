@@ -477,7 +477,11 @@ func TestSymlinksRejected(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "modules", "linked", "files"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc/hosts", filepath.Join(root, "modules", "linked", "files", "AGENTS.md")); err != nil {
+	target := filepath.Join(root, "target.txt")
+	if err := os.WriteFile(target, []byte("target"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "modules", "linked", "files", "AGENTS.md")); err != nil {
 		t.Skipf("cannot create symlink: %v", err)
 	}
 	if _, err := ResolveModules(os.DirFS(root), []string{"linked"}); err == nil {

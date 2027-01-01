@@ -78,7 +78,7 @@ func TestLoadLocalSchema(t *testing.T) {
 	if _, ok := loaded.Doc.(map[string]any); !ok {
 		t.Fatalf("unexpected schema doc: %#v", loaded.Doc)
 	}
-	uriLoaded, err := Load("file://" + filepath.ToSlash(file))
+	uriLoaded, err := Load("file:///" + strings.TrimPrefix(filepath.ToSlash(file), "/"))
 	if err != nil {
 		t.Fatal(err)
 	}

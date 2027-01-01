@@ -28,6 +28,9 @@ scoop bucket add cggherasim https://github.com/cggherasim/scoop-bucket
 scoop install opencode-kit
 ```
 
+Windows installations use symlinks for managed OpenCode config entries; enable
+Developer Mode or use an account permitted to create symlinks.
+
 ### Bootstrap script (Linux and macOS)
 
 ```bash
@@ -116,6 +119,8 @@ the CLI prints a manual restart reminder/warning and keeps the install result.
   and skill override drift checks.
 - **Shell completions** — generate completions or install them to standard
   user locations with `completion --install`.
+- **Stable 1.x contracts** — documented CLI, JSON, state, and manifest
+  compatibility for the 1.x series; see [Compatibility](docs/compatibility.md).
 - **Batteries included, optional** — safety defaults, neutral agents,
   OpenCode-adapted skill overrides, expanded workflow commands, security review
   commands, built-in formatters, curated frontend/AWS/authoring skill packs,
@@ -449,6 +454,8 @@ Use `--modules-dir` when running outside the repository root.
 - [Presets](docs/presets.md)
 - [Blood workflow](docs/blood.md)
 - [CLI reference](docs/cli.md)
+- [Compatibility and stability](docs/compatibility.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Security](docs/security.md)
 - [Contributing](docs/contributing.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
