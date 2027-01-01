@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,16 +38,17 @@ type State struct {
 }
 
 type InstallOptions struct {
-	Names          []string
-	Modules        []string
-	Force          bool
-	DryRun         bool
-	RestartService bool
-	ConfigDir      string
-	Assets         fs.FS
-	UserDir        string
-	Env            Env
-	Version        string
+	Names            []string
+	Modules          []string
+	Force            bool
+	DryRun           bool
+	RestartService   bool
+	NoRestartService bool
+	ConfigDir        string
+	Assets           fs.FS
+	UserDir          string
+	Env              Env
+	Version          string
 }
 
 type InstallResult struct {
@@ -56,13 +58,14 @@ type InstallResult struct {
 }
 
 type RefreshOptions struct {
-	DryRun         bool
-	RestartService bool
-	ConfigDir      string
-	Assets         fs.FS
-	UserDir        string
-	Env            Env
-	Version        string
+	DryRun           bool
+	RestartService   bool
+	NoRestartService bool
+	ConfigDir        string
+	Assets           fs.FS
+	UserDir          string
+	Env              Env
+	Version          string
 }
 
 type actionKind int
@@ -281,15 +284,7 @@ func lookPath(name string, env Env) (string, error) {
 	return "", exec.ErrNotFound
 }
 
-func runServiceRestart(env Env, messages *[]string) error {
-	binary, err := lookPath("opencode", env)
-	if errors.Is(err, exec.ErrNotFound) {
-		*messages = append(*messages, "opencode was not found on PATH; restart OpenCode manually to load the updated configuration.")
-		return nil
-	}
-	if err != nil {
-		return err
-	}
+func restartServiceBinary(binary string, env Env, messages *[]string) error {
 	command := exec.Command(binary, "service", "restart")
 	command.Env = env.List()
 	output, err := command.CombinedOutput()
@@ -302,6 +297,71 @@ func runServiceRestart(env Env, messages *[]string) error {
 	}
 	*messages = append(*messages, "Restarted OpenCode's shared background service.")
 	return nil
+}
+
+func runServiceRestart(env Env, messages *[]string) error {
+	binary, err := lookPath("opencode", env)
+	if errors.Is(err, exec.ErrNotFound) {
+		*messages = append(*messages, "opencode was not found on PATH; restart OpenCode manually to load the updated configuration.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return restartServiceBinary(binary, env, messages)
+}
+
+func serviceRunning(binary string, env Env) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, binary, "service", "status")
+	command.Env = env.List()
+	output, err := command.CombinedOutput()
+	return err == nil && strings.TrimSpace(string(output)) != ""
+}
+
+func handleServiceRestart(env Env, explicit, noRestart, dryRun bool, messages *[]string) error {
+	if noRestart {
+		return nil
+	}
+	if explicit {
+		if dryRun {
+			*messages = append(*messages, "Would run: opencode service restart")
+			return nil
+		}
+		return runServiceRestart(env, messages)
+	}
+	binary, err := lookPath("opencode", env)
+	if errors.Is(err, exec.ErrNotFound) {
+		if !dryRun {
+			*messages = append(*messages, "opencode was not found on PATH; restart OpenCode manually to load the updated configuration.")
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	running := serviceRunning(binary, env)
+	if dryRun {
+		if running {
+			*messages = append(*messages, "Would run: opencode service restart")
+		}
+		return nil
+	}
+	if !running {
+		*messages = append(*messages, "OpenCode background service is not running; restart OpenCode manually to load the updated configuration.")
+		return nil
+	}
+	return restartServiceBinary(binary, env, messages)
+}
+
+// RestartService explicitly restarts OpenCode's shared background service.
+func RestartService(env Env) ([]string, error) {
+	messages := []string{}
+	if err := runServiceRestart(env, &messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
 }
 
 func validateInstalledLinks(paths Paths, entries []string, outputDir string) error {
@@ -490,8 +550,8 @@ func Install(options InstallOptions) (InstallResult, error) {
 		if len(messages) == 0 {
 			messages = append(messages, "Selected modules are already installed and up to date.")
 		}
-		if options.RestartService {
-			messages = append(messages, "Would run: opencode service restart")
+		if err := handleServiceRestart(options.Env, options.RestartService, options.NoRestartService, true, &messages); err != nil {
+			return InstallResult{}, err
 		}
 		return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
 	}
@@ -603,10 +663,8 @@ func Install(options InstallOptions) (InstallResult, error) {
 	if err := writeState(paths.StateFile, state); err != nil {
 		return InstallResult{}, err
 	}
-	if options.RestartService {
-		if err := runServiceRestart(options.Env, &messages); err != nil {
-			return InstallResult{}, err
-		}
+	if err := handleServiceRestart(options.Env, options.RestartService, options.NoRestartService, false, &messages); err != nil {
+		return InstallResult{}, err
 	}
 	messages = append(messages, fmt.Sprintf("Installed modules: %s.", strings.Join(resolved.Modules, ", ")))
 	return InstallResult{Messages: messages, OutputDir: outputDir, ConfigDir: paths.ConfigDir}, nil
@@ -629,14 +687,15 @@ func Refresh(options RefreshOptions) (InstallResult, error) {
 		userDir = state.UserDir
 	}
 	return Install(InstallOptions{
-		Modules:        state.Modules,
-		DryRun:         options.DryRun,
-		RestartService: options.RestartService,
-		ConfigDir:      paths.ConfigDir,
-		Assets:         options.Assets,
-		UserDir:        userDir,
-		Env:            options.Env,
-		Version:        options.Version,
+		Modules:          state.Modules,
+		DryRun:           options.DryRun,
+		RestartService:   options.RestartService,
+		NoRestartService: options.NoRestartService,
+		ConfigDir:        paths.ConfigDir,
+		Assets:           options.Assets,
+		UserDir:          userDir,
+		Env:              options.Env,
+		Version:          options.Version,
 	})
 }
 

@@ -77,9 +77,11 @@ opencode-kit status
 opencode-kit doctor
 ```
 
-After installing, restart OpenCode so it loads the updated configuration. If
-you use OpenCode's shared background service, pass `--restart-service` to the
-install command or run `opencode service restart`.
+`install`, `refresh`, and `doctor --fix` automatically restart OpenCode's
+shared background service when it is already running and `opencode` is on
+`PATH`. Use `--no-restart-service` to disable this or `--restart-service` to
+force a restart. When the service is not running, the CLI prints a manual
+restart reminder instead of failing.
 
 ## What you get
 
@@ -207,19 +209,19 @@ opencode-kit build starter --out ./preview
 ## CLI
 
 ```text
-opencode-kit install [preset|module...] [--force] [--dry-run] [--restart-service] [--config-dir DIR] [--user-dir DIR]
+opencode-kit install [preset|module...] [--force] [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
 opencode-kit modules [--json] [--user-dir DIR]
 opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
 opencode-kit status [--json] [--config-dir DIR]
-opencode-kit refresh [--dry-run] [--restart-service] [--config-dir DIR] [--user-dir DIR]
+opencode-kit refresh [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
 opencode-kit doctor [--schema | --schema-file PATH] [--json] [--config-dir DIR] [--user-dir DIR] [--fix] [--dry-run]
 opencode-kit diff [preset|module...] [--user-dir DIR] [--config-dir DIR] [--json] [--exit-code]
 opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--modules-dir DIR]
 opencode-kit completion <bash|zsh|fish|powershell>
-opencode-kit update [--check] [--version TAG] [--dry-run] [--json]
+opencode-kit update [--check] [--version TAG] [--dry-run] [--restart-service] [--json]
 ```
 
 ### `install`
@@ -307,7 +309,8 @@ Shell completions are generated with `opencode-kit completion bash|zsh|fish|powe
 `opencode-kit update` installs the latest release binary after verifying its
 SHA-256 checksum and preserves executable permissions. Use
 `opencode-kit update --check` to check availability, `--version vX.Y.Z` to pin a
-release, or `--dry-run` to preview without writing. Homebrew/Scoop installs
+release, `--dry-run` to preview without writing, or `--restart-service` to
+restart the OpenCode background service after updating. Homebrew/Scoop installs
 should normally be updated through their package manager.
 
 ## Skill overrides and drift

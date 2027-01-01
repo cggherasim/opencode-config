@@ -77,7 +77,8 @@ With no names, an interactive selector prompts for presets and optional modules.
 Options:
   --force               Back up and replace conflicting paths
   --dry-run             Show planned actions without changing files
-  --restart-service     Run opencode service restart after installing
+  --restart-service     Force restart the OpenCode background service
+  --no-restart-service  Do not restart the OpenCode background service
   --config-dir DIR      Use a custom OpenCode config directory
   --user-dir DIR        Use a custom user modules/presets root
   --help, -h            Show this help
@@ -124,7 +125,8 @@ const refreshHelp = `Usage:
 
 Options:
   --dry-run             Show planned actions without changing files
-  --restart-service     Run opencode service restart after refreshing
+  --restart-service     Force restart the OpenCode background service
+  --no-restart-service  Do not restart the OpenCode background service
   --config-dir DIR      Use a custom OpenCode config directory
   --user-dir DIR        Override the recorded user content directory
   --help, -h            Show this help
@@ -141,6 +143,8 @@ Options:
   --user-dir DIR        Override the recorded user content directory
   --fix                 Repair safe issues found by doctor
   --dry-run             Show repair actions without changing files
+  --restart-service     Force restart the OpenCode background service
+  --no-restart-service  Do not restart the OpenCode background service
   --help, -h            Show this help
 `
 
@@ -189,6 +193,7 @@ Options:
   --check               Check whether an update is available
   --version TAG         Install a specific release tag (for example v0.3.0)
   --dry-run             Show the planned update without changing the binary
+  --restart-service     Restart the OpenCode background service after updating
   --json                Print machine-readable JSON
   --help, -h            Show this help
 `
@@ -367,8 +372,8 @@ func importKit(options Options) (Options, error) {
 
 func runInstall(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
-		"user-dir": flagString, "help": flagBoolean,
+		"force": flagBoolean, "dry-run": flagBoolean, "restart-service": flagBoolean, "no-restart-service": flagBoolean,
+		"config-dir": flagString, "user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -376,6 +381,9 @@ func runInstall(args []string, options Options) error {
 	if boolFlag(parsed.flags, "help") {
 		printHelp(options.Stdout, installHelp)
 		return nil
+	}
+	if boolFlag(parsed.flags, "restart-service") && boolFlag(parsed.flags, "no-restart-service") {
+		return fmt.Errorf("use either --restart-service or --no-restart-service, not both")
 	}
 	userDir := stringFlag(parsed.flags, "user-dir")
 	names := parsed.positionals
@@ -390,15 +398,16 @@ func runInstall(args []string, options Options) error {
 		}
 	}
 	result, err := install.Install(install.InstallOptions{
-		Names:          names,
-		Force:          boolFlag(parsed.flags, "force"),
-		DryRun:         boolFlag(parsed.flags, "dry-run"),
-		RestartService: boolFlag(parsed.flags, "restart-service"),
-		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
-		Assets:         options.Assets,
-		UserDir:        userDir,
-		Env:            options.Env,
-		Version:        options.Version,
+		Names:            names,
+		Force:            boolFlag(parsed.flags, "force"),
+		DryRun:           boolFlag(parsed.flags, "dry-run"),
+		RestartService:   boolFlag(parsed.flags, "restart-service"),
+		NoRestartService: boolFlag(parsed.flags, "no-restart-service"),
+		ConfigDir:        stringFlag(parsed.flags, "config-dir"),
+		Assets:           options.Assets,
+		UserDir:          userDir,
+		Env:              options.Env,
+		Version:          options.Version,
 	})
 	if err != nil {
 		return err
@@ -587,8 +596,8 @@ func (e *exitError) Error() string { return "" }
 
 func runRefresh(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"dry-run": flagBoolean, "restart-service": flagBoolean, "config-dir": flagString,
-		"user-dir": flagString, "help": flagBoolean,
+		"dry-run": flagBoolean, "restart-service": flagBoolean, "no-restart-service": flagBoolean,
+		"config-dir": flagString, "user-dir": flagString, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -600,14 +609,18 @@ func runRefresh(args []string, options Options) error {
 	if err := rejectPositionals("refresh", parsed); err != nil {
 		return err
 	}
+	if boolFlag(parsed.flags, "restart-service") && boolFlag(parsed.flags, "no-restart-service") {
+		return fmt.Errorf("use either --restart-service or --no-restart-service, not both")
+	}
 	result, err := install.Refresh(install.RefreshOptions{
-		DryRun:         boolFlag(parsed.flags, "dry-run"),
-		RestartService: boolFlag(parsed.flags, "restart-service"),
-		ConfigDir:      stringFlag(parsed.flags, "config-dir"),
-		Assets:         options.Assets,
-		UserDir:        stringFlag(parsed.flags, "user-dir"),
-		Env:            options.Env,
-		Version:        options.Version,
+		DryRun:           boolFlag(parsed.flags, "dry-run"),
+		RestartService:   boolFlag(parsed.flags, "restart-service"),
+		NoRestartService: boolFlag(parsed.flags, "no-restart-service"),
+		ConfigDir:        stringFlag(parsed.flags, "config-dir"),
+		Assets:           options.Assets,
+		UserDir:          stringFlag(parsed.flags, "user-dir"),
+		Env:              options.Env,
+		Version:          options.Version,
 	})
 	if err != nil {
 		return err
@@ -619,7 +632,8 @@ func runRefresh(args []string, options Options) error {
 func runDoctor(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
 		"schema": flagBoolean, "schema-file": flagString, "json": flagBoolean, "config-dir": flagString,
-		"user-dir": flagString, "fix": flagBoolean, "dry-run": flagBoolean, "help": flagBoolean,
+		"user-dir": flagString, "fix": flagBoolean, "dry-run": flagBoolean,
+		"restart-service": flagBoolean, "no-restart-service": flagBoolean, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -636,20 +650,25 @@ func runDoctor(args []string, options Options) error {
 	if dryRun && !fix {
 		return fmt.Errorf("--dry-run requires --fix")
 	}
+	if boolFlag(parsed.flags, "restart-service") && boolFlag(parsed.flags, "no-restart-service") {
+		return fmt.Errorf("use either --restart-service or --no-restart-service, not both")
+	}
 	loadedSchema, schemaLabel, err := loadCLISchema(parsed.flags)
 	if err != nil {
 		return err
 	}
 	if fix {
 		result, err := install.Repair(install.RepairOptions{
-			ConfigDir:   stringFlag(parsed.flags, "config-dir"),
-			Env:         options.Env,
-			Assets:      options.Assets,
-			UserDir:     stringFlag(parsed.flags, "user-dir"),
-			Schema:      loadedSchema,
-			SchemaLabel: schemaLabel,
-			DryRun:      dryRun,
-			Version:     options.Version,
+			ConfigDir:        stringFlag(parsed.flags, "config-dir"),
+			Env:              options.Env,
+			Assets:           options.Assets,
+			UserDir:          stringFlag(parsed.flags, "user-dir"),
+			Schema:           loadedSchema,
+			SchemaLabel:      schemaLabel,
+			DryRun:           dryRun,
+			RestartService:   boolFlag(parsed.flags, "restart-service"),
+			NoRestartService: boolFlag(parsed.flags, "no-restart-service"),
+			Version:          options.Version,
 		})
 		if err != nil {
 			return err
@@ -816,7 +835,8 @@ func runUninstall(args []string, options Options) error {
 
 func runUpdate(args []string, options Options) error {
 	parsed, err := parseFlags(args, map[string]flagType{
-		"check": flagBoolean, "version": flagString, "dry-run": flagBoolean, "json": flagBoolean, "help": flagBoolean,
+		"check": flagBoolean, "version": flagString, "dry-run": flagBoolean, "json": flagBoolean,
+		"restart-service": flagBoolean, "help": flagBoolean,
 	})
 	if err != nil {
 		return err
@@ -837,6 +857,13 @@ func runUpdate(args []string, options Options) error {
 	})
 	if err != nil {
 		return err
+	}
+	if result.Updated && boolFlag(parsed.flags, "restart-service") {
+		restartMessages, err := install.RestartService(options.Env)
+		if err != nil {
+			return err
+		}
+		result.Messages = append(result.Messages, restartMessages...)
 	}
 	if boolFlag(parsed.flags, "json") {
 		if err := printJSON(options.Stdout, result); err != nil {

@@ -19,7 +19,8 @@ Options:
 
 - `--force` — back up and replace conflicting paths.
 - `--dry-run` — print planned actions without writing files.
-- `--restart-service` — run `opencode service restart` after success.
+- `--restart-service` — force `opencode service restart` after success.
+- `--no-restart-service` — do not restart the OpenCode background service.
 - `--config-dir DIR` — override the OpenCode config directory.
 - `--user-dir DIR` — use a custom user modules/presets root.
 
@@ -36,6 +37,9 @@ Behavior:
   directory.
 - Running `install` over legacy version 1 profile state replaces owned links safely
   and writes state version 2; other commands report a reinstall instruction.
+- By default the OpenCode background service is restarted only when `opencode`
+  is on `PATH` and `opencode service status` reports it running. Otherwise a
+  manual restart reminder is printed.
 
 ## `modules`
 
@@ -62,8 +66,9 @@ installed or if issues exist.
 ## `refresh`
 
 Re-render and relink the recorded module list using the currently installed
-binary. Options: `--dry-run`, `--restart-service`, `--config-dir DIR`,
-`--user-dir DIR` (overrides the recorded custom user directory).
+binary. Options: `--dry-run`, `--restart-service`, `--no-restart-service`,
+`--config-dir DIR`, `--user-dir DIR` (overrides the recorded custom user
+directory). The background service is restarted by default when running.
 
 ## `doctor`
 
@@ -81,8 +86,11 @@ Options:
 - `--fix` — safely re-render stale managed content and repair owned/missing
   links without overwriting non-owned paths.
 - `--dry-run` — used with `--fix`, shows planned repairs without changing files.
+- `--restart-service` — force a service restart after a repair.
+- `--no-restart-service` — do not restart the service after a repair.
 
-With `--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the
+`doctor --fix` auto-restarts a running OpenCode background service after
+repairing; `--fix --json`, output contains `repaired`, `dryRun`, `messages`, and the
 final `doctor` result. Exits non-zero when checks fail, a repair conflicts, or
 the final checks remain unhealthy.
 
@@ -143,6 +151,8 @@ Options:
 - `--version TAG` — install a specific `vMAJOR.MINOR.PATCH` release.
 - `--dry-run` — print archive URL, SHA-256, and destination without changing
   files.
+- `--restart-service` — restart the OpenCode background service after updating.
+  Disabled by default.
 - `--json` — print structured update results.
 
 Downloads the matching `tar.gz` (Linux/macOS) or `zip` (Windows) archive,
