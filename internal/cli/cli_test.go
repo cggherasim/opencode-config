@@ -338,6 +338,7 @@ func TestCommandHelpAndArgumentValidation(t *testing.T) {
 
 	helpCases := map[string]string{
 		"install":    "--force",
+		"init":       "--modules",
 		"modules":    "--json",
 		"presets":    "--json",
 		"build":      "--out",
@@ -513,7 +514,7 @@ func TestCompletionCLI(t *testing.T) {
 	_, env := tempEnv(t)
 	assets := os.DirFS(repoRoot(t))
 	cases := map[string][]string{
-		"bash":       {"complete -F _opencode_kit opencode-kit", "modules", "presets", "--fix", "--purge", "completion"},
+		"bash":       {"complete -F _opencode_kit opencode-kit", "init", "modules", "presets", "--fix", "--purge", "completion"},
 		"zsh":        {"#compdef opencode-kit", "_opencode_kit", "modules", "presets", "--fix", "completion"},
 		"fish":       {"complete -c opencode-kit", "modules", "presets", "-l fix", "-l purge", "completion"},
 		"powershell": {"Register-ArgumentCompleter", "'modules'", "'presets'", "'doctor'", "'--fix'", "'--purge'", "'completion'"},
@@ -571,5 +572,132 @@ func TestUpdateCLI(t *testing.T) {
 	}
 	if code, _, stderr := runCLI(t, []string{"update", "extra"}, env, assets); code == 0 || !strings.Contains(stderr, "does not accept positional arguments") {
 		t.Fatalf("update accepted positional argument: %d %q", code, stderr)
+	}
+}
+
+func TestInitCommand(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+
+	code, out, stderr := runCLI(t, []string{"init", "module", "my-module", "--description", "My module"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Created module") {
+		t.Fatalf("init module failed: %d %s %s", code, out, stderr)
+	}
+	moduleFile := filepath.Join(root, "config", "opencode-kit", "modules", "my-module", "module.json")
+	data, err := os.ReadFile(moduleFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var moduleManifest map[string]any
+	if err := json.Unmarshal(data, &moduleManifest); err != nil {
+		t.Fatal(err)
+	}
+	if moduleManifest["name"] != "my-module" || moduleManifest["description"] != "My module" {
+		t.Fatalf("unexpected module manifest: %#v", moduleManifest)
+	}
+	if code, _, _ := runCLI(t, []string{"init", "module", "my-module"}, env, assets); code == 0 {
+		t.Fatal("init module should refuse to overwrite existing module")
+	}
+	if code, _, _ := runCLI(t, []string{"init", "module", "Bad_ID"}, env, assets); code == 0 {
+		t.Fatal("init module should reject invalid id")
+	}
+
+	code, out, stderr = runCLI(t, []string{"init", "preset", "my-preset", "--modules", "safety,my-module", "--description", "My preset"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Created preset") {
+		t.Fatalf("init preset failed: %d %s %s", code, out, stderr)
+	}
+	presetFile := filepath.Join(root, "config", "opencode-kit", "presets", "my-preset.json")
+	data, err = os.ReadFile(presetFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var presetManifest struct {
+		Name    string   `json:"name"`
+		Modules []string `json:"modules"`
+	}
+	if err := json.Unmarshal(data, &presetManifest); err != nil {
+		t.Fatal(err)
+	}
+	if presetManifest.Name != "my-preset" || !reflect.DeepEqual(presetManifest.Modules, []string{"safety", "my-module"}) {
+		t.Fatalf("unexpected preset manifest: %s", data)
+	}
+	code, out, stderr = runCLI(t, []string{"build", "my-preset"}, env, assets)
+	var builtConfig map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &builtConfig) != nil || builtConfig["$schema"] == nil {
+		t.Fatalf("scaffolded preset did not build: %d %s %s", code, out, stderr)
+	}
+	if code, _, _ := runCLI(t, []string{"init", "preset", "bad-preset", "--modules", "does-not-exist"}, env, assets); code == 0 {
+		t.Fatal("init preset should reject unknown module")
+	}
+	if code, _, _ := runCLI(t, []string{"init", "preset", "missing-modules"}, env, assets); code == 0 {
+		t.Fatal("init preset without --modules should fail")
+	}
+
+	explicitDir := filepath.Join(root, "custom-root")
+	code, out, stderr = runCLI(t, []string{"init", "module", "custom-module", "--user-dir", explicitDir}, env, assets)
+	if code != 0 || !strings.Contains(out, "Created module") {
+		t.Fatalf("init module with user-dir failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(explicitDir, "modules", "custom-module", "module.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCompletionInstallCLI(t *testing.T) {
+	root, env := tempEnv(t)
+	assets := os.DirFS(repoRoot(t))
+	bashPath := filepath.Join(root, "data", "bash-completion", "completions", "opencode-kit")
+
+	code, out, stderr := runCLI(t, []string{"completion", "--install", "--shell", "bash", "--dry-run"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Would install bash completion") || !strings.Contains(out, bashPath) {
+		t.Fatalf("unexpected bash dry-run: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(bashPath); !os.IsNotExist(err) {
+		t.Fatal("completion dry-run wrote file")
+	}
+	code, out, stderr = runCLI(t, []string{"completion", "--install", "--shell", "bash"}, env, assets)
+	if code != 0 || !strings.Contains(out, "Installed bash completion") {
+		t.Fatalf("bash install failed: %d %s %s", code, out, stderr)
+	}
+	data, err := os.ReadFile(bashPath)
+	if err != nil || !strings.Contains(string(data), "complete -F _opencode_kit opencode-kit") {
+		t.Fatalf("unexpected bash completion file: %q %v", data, err)
+	}
+	code, out, _ = runCLI(t, []string{"completion", "--install", "--shell", "bash"}, env, assets)
+	if code != 0 || !strings.Contains(out, "already up to date") {
+		t.Fatalf("expected up-to-date message: %d %s", code, out)
+	}
+
+	env["SHELL"] = "/usr/bin/fish"
+	code, out, stderr = runCLI(t, []string{"completion", "--install"}, env, assets)
+	fishPath := filepath.Join(root, "config", "fish", "completions", "opencode-kit.fish")
+	if code != 0 || !strings.Contains(out, fishPath) {
+		t.Fatalf("fish install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(fishPath); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr = runCLI(t, []string{"completion", "zsh", "--install"}, env, assets)
+	zshPath := filepath.Join(root, "home", ".zsh", "completions", "_opencode-kit")
+	if code != 0 || !strings.Contains(out, zshPath) || !strings.Contains(out, "fpath=") {
+		t.Fatalf("zsh install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(zshPath); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr = runCLI(t, []string{"completion", "--install", "--shell", "powershell"}, env, assets)
+	psPath := filepath.Join(root, "data", "opencode-kit", "completions", "opencode-kit.ps1")
+	if code != 0 || !strings.Contains(out, psPath) || !strings.Contains(out, "$PROFILE") {
+		t.Fatalf("powershell install failed: %d %s %s", code, out, stderr)
+	}
+	if _, err := os.Stat(psPath); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(env, "SHELL")
+	if code, _, stderr := runCLI(t, []string{"completion", "--install"}, env, assets); code == 0 || !strings.Contains(stderr, "could not detect shell") {
+		t.Fatalf("missing SHELL was not rejected: %d %q", code, stderr)
 	}
 }

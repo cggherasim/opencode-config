@@ -96,6 +96,11 @@ func validateID(id, kind string) error {
 	return nil
 }
 
+// ValidateID validates a module, preset, or other content identifier.
+func ValidateID(id, kind string) error {
+	return validateID(id, kind)
+}
+
 func validateKnownKeys(raw map[string]any, allowed []string, label string) error {
 	allowedSet := make(map[string]bool, len(allowed))
 	for _, key := range allowed {

@@ -140,7 +140,12 @@ $XDG_CONFIG_HOME/opencode-kit/modules/<id>/module.json
 ```
 
 A user module directory replaces the built-in module with the same ID as a
-whole unit.
+whole unit. Scaffold a new module with:
+
+```bash
+opencode-kit init module my-module
+opencode-kit init preset my-preset --modules safety,agents,skill-overrides,my-module
+```
 
 ## Presets
 
@@ -210,6 +215,8 @@ opencode-kit build starter --out ./preview
 
 ```text
 opencode-kit install [preset|module...] [--force] [--dry-run] [--restart-service|--no-restart-service] [--config-dir DIR] [--user-dir DIR]
+opencode-kit init module <id> [--description TEXT] [--user-dir DIR]
+opencode-kit init preset <id> --modules ID,ID... [--description TEXT] [--user-dir DIR]
 opencode-kit modules [--json] [--user-dir DIR]
 opencode-kit presets [--json] [--user-dir DIR]
 opencode-kit build [preset|module...] [--out DIR] [--user-dir DIR]
@@ -221,6 +228,7 @@ opencode-kit validate PATH [--schema | --schema-file PATH] [--json]
 opencode-kit uninstall [--dry-run] [--purge] [--config-dir DIR]
 opencode-kit drift [--record] [--quiet] [--upstream-dir DIR] [--modules-dir DIR]
 opencode-kit completion <bash|zsh|fish|powershell>
+opencode-kit completion --install [--shell SHELL] [--dry-run]
 opencode-kit update [--check] [--version TAG] [--dry-run] [--restart-service] [--json]
 ```
 
@@ -271,8 +279,9 @@ destination blocks installation. With `--force`, the existing entry is moved to
 a timestamped sibling path such as `AGENTS.md.bak.20261230T153000Z` before the
 new symlink is created.
 
-`--dry-run` validates the plan and prints planned actions without creating or
-modifying any files.
+`--dry-run` validates the plan without creating or modifying files. It prints
+the resolved module list, config/file previews for existing managed trees, link
+actions, and the planned service restart.
 
 ## Health checks
 
@@ -306,6 +315,9 @@ module data under `$XDG_DATA_HOME/opencode-kit`; user modules and presets in
 managed data.
 
 Shell completions are generated with `opencode-kit completion bash|zsh|fish|powershell`.
+Use `opencode-kit completion --install [--shell SHELL] [--dry-run]` to write the
+completion file to the standard user location and print any remaining shell
+configuration steps.
 
 `opencode-kit update` installs the latest release binary after verifying its
 SHA-256 checksum and preserves executable permissions. Use

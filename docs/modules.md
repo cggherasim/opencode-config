@@ -75,8 +75,8 @@ provenance.
 
 ## Writing a module
 
-1. Create `$XDG_CONFIG_HOME/opencode-kit/modules/<id>/module.json` (or under
-   `modules/<id>/` for built-ins).
+1. Create `$XDG_CONFIG_HOME/opencode-kit/modules/<id>/module.json` (or run
+   `opencode-kit init module <id>`), or add under `modules/<id>/` for built-ins.
 2. Add `config.json` or `config.jsonc` if the module contributes config.
 3. Add `files/` if it contributes files. Only allowed root entries are
    permitted. Files beginning with `#!` are installed executable; other files

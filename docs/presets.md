@@ -93,7 +93,8 @@ allow-listed top-level entries are accepted (`opencode.json`, `AGENTS.md`,
 
 ## Creating a preset
 
-1. Create `$XDG_CONFIG_HOME/opencode-kit/presets/<id>.json`.
+1. Create `$XDG_CONFIG_HOME/opencode-kit/presets/<id>.json` or run
+   `opencode-kit init preset <id> --modules ID,ID...`.
 2. List existing module IDs in the desired order.
 3. Verify with:
 
